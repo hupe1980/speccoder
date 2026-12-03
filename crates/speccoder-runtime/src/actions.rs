@@ -635,6 +635,7 @@ pub const fn offered(interface: Interface, kind: ActionKind) -> Offer {
             | K::CloneRepository
             | K::OpenSample
             | K::SampleChecks
+            | K::FeedbackRecheck
             | K::DeclinePromotion
             | K::Explore
             | K::HookTrust
@@ -691,6 +692,7 @@ pub const fn offered(interface: Interface, kind: ActionKind) -> Offer {
             | K::CloneRepository
             | K::OpenSample
             | K::SampleChecks
+            | K::FeedbackRecheck
             | K::DeclinePromotion
             | K::Explore
             | K::ExploreChoose
@@ -745,6 +747,7 @@ pub const fn offered(interface: Interface, kind: ActionKind) -> Offer {
             | K::CloneRepository
             | K::OpenSample
             | K::SampleChecks
+            | K::FeedbackRecheck
             | K::DeclinePromotion
             | K::Explore
             | K::ExploreChoose
@@ -799,6 +802,7 @@ pub const fn offered(interface: Interface, kind: ActionKind) -> Offer {
             | K::CloneRepository
             | K::OpenSample
             | K::SampleChecks
+            | K::FeedbackRecheck
             | K::DeclinePromotion
             | K::Explore
             | K::ExploreChoose
@@ -855,6 +859,7 @@ pub const fn offered(interface: Interface, kind: ActionKind) -> Offer {
             | K::CloneRepository
             | K::OpenSample
             | K::SampleChecks
+            | K::FeedbackRecheck
             | K::DeclinePromotion
             | K::Explore
             | K::ExploreChoose
@@ -1403,6 +1408,34 @@ pub fn perform_in(
             Some(s) => crate::sample::open(s, *fresh),
             None => no_state(),
         },
+        Runnable::FeedbackRecheck {
+            handle,
+            input_key,
+            retry,
+        } => {
+            use speccoder_core::feedback::RecheckMode;
+            let Some(state) = state else {
+                return no_state();
+            };
+            let mode = if *retry {
+                RecheckMode::Retry
+            } else {
+                RecheckMode::Run
+            };
+            match crate::feedback::recheck_with_cancel(
+                state,
+                root,
+                handle,
+                mode,
+                Some(input_key),
+                options.cancel.as_deref(),
+            ) {
+                Ok(view) => CommandResult::ok("feedback", "Consumer recheck")
+                    .with_data(CommandData::FeedbackRecheck(Box::new(view))),
+                Err(e) => CommandResult::new("feedback", CommandStatus::UsageError, &e)
+                    .with_fix(vec!["Refresh the consumer's recheck preview.".to_owned()]),
+            }
+        }
         Runnable::SampleChecks => match state {
             Some(s) => crate::sample::run_checks(s, root),
             None => no_state(),

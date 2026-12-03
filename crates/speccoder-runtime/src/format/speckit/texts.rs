@@ -112,11 +112,11 @@ pub static MESSAGES: Messages = Messages {
     no_project: "not a Spec Kit project (no .specify/ found)",
     no_project_in_worktree: "the worktree has no Spec Kit project",
     not_in_git: "the Spec Kit project is not inside a git repository",
-    no_skills: "no skills installed (Spec Kit installs them with `specify init --here --integration claude`, under .claude/skills/)",
+    no_skills: "no skills installed. Run `specify integration install codex` for .agents/skills/ or `specify integration install claude` for .claude/skills/",
     checklists,
     unit: "feature",
     no_current: "",
-    current_shared: "Spec Kit's scripts and the /speckit-* commands in your editor read it too",
+    current_shared: "Spec Kit scripts, Codex $speckit-* skills and Claude /speckit-* commands read it too",
     make_project: (
         "specify init --here --integration claude",
         "make it a Spec Kit project (the skills speccoder runs come with it)",
@@ -125,7 +125,7 @@ pub static MESSAGES: Messages = Messages {
 
 fn not_a_project(path: &Path) -> String {
     format!(
-        "no Spec Kit project (.specify/) at or above {}; run `specify init --here --integration claude` first (speccoder runs Spec Kit's skills from .claude/skills/)",
+        "no Spec Kit project (.specify/) at or above {}; initialize with `specify init --here --integration codex` or `specify init --here --integration claude`",
         path.display()
     )
 }

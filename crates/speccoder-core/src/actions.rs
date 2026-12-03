@@ -390,6 +390,15 @@ pub enum Runnable {
     /// Run the sample's own checks, offline, in its copy (the sample's
     /// end card, *Run the checks yourself*).
     SampleChecks,
+    /// Compare a consumer's frozen assertion against an upstream fix.
+    FeedbackRecheck {
+        /// Handle issued by the reporting consumer.
+        handle: String,
+        /// Input identity from a current consumer preview.
+        input_key: String,
+        /// Explicitly reclaim an interrupted comparison.
+        retry: bool,
+    },
     /// Decline a promotion offer: it returns only when a signal that did
     /// not hold now holds.
     DeclinePromotion {
@@ -692,6 +701,8 @@ pub enum ActionKind {
     OpenSample,
     /// [`Runnable::SampleChecks`].
     SampleChecks,
+    /// [`Runnable::FeedbackRecheck`].
+    FeedbackRecheck,
     /// [`Runnable::DeclinePromotion`].
     DeclinePromotion,
     /// [`Runnable::Explore`].
@@ -755,6 +766,7 @@ impl ActionKind {
         Self::CloneRepository,
         Self::OpenSample,
         Self::SampleChecks,
+        Self::FeedbackRecheck,
         Self::DeclinePromotion,
         Self::Explore,
         Self::ExploreChoose,
@@ -815,6 +827,7 @@ impl ActionKind {
             Self::CloneRepository => "clone_repository",
             Self::OpenSample => "open_sample",
             Self::SampleChecks => "sample_checks",
+            Self::FeedbackRecheck => "feedback_recheck",
             Self::DeclinePromotion => "decline_promotion",
             Self::Explore => "explore",
             Self::ExploreChoose => "explore_choose",
@@ -1010,6 +1023,11 @@ impl ActionKind {
             },
             Self::OpenSample => Runnable::OpenSample { fresh: false },
             Self::SampleChecks => Runnable::SampleChecks,
+            Self::FeedbackRecheck => Runnable::FeedbackRecheck {
+                handle: "example".to_owned(),
+                input_key: "example".to_owned(),
+                retry: false,
+            },
             Self::DeclinePromotion => Runnable::DeclinePromotion {
                 task: "004-quick-changes/T002".to_owned(),
             },
@@ -1091,6 +1109,7 @@ impl Runnable {
             Self::CloneRepository { .. } => ActionKind::CloneRepository,
             Self::OpenSample { .. } => ActionKind::OpenSample,
             Self::SampleChecks => ActionKind::SampleChecks,
+            Self::FeedbackRecheck { .. } => ActionKind::FeedbackRecheck,
             Self::DeclinePromotion { .. } => ActionKind::DeclinePromotion,
             Self::Explore { .. } => ActionKind::Explore,
             Self::ExploreChoose { .. } => ActionKind::ExploreChoose,
@@ -1133,6 +1152,7 @@ pub fn identity(run: Option<&Runnable>, command: &str) -> ActionId {
     let subject = match run {
         Runnable::Skill { name, .. } => Some(name.clone()),
         Runnable::Run { task, .. } => task.clone(),
+        Runnable::FeedbackRecheck { input_key, .. } => Some(input_key.clone()),
         Runnable::Approve { task, .. }
         | Runnable::Reject { task, .. }
         | Runnable::Accept { task }

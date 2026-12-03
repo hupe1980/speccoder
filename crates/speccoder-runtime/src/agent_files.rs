@@ -193,6 +193,11 @@ fn classify(rel: &str, names: &[String]) -> Option<Found> {
             _ => {}
         }
     }
+    // A nested project can host its own skills. A checkout-root external
+    // agent does not load every nested project's skills on startup.
+    if rel.contains("/.agents/skills/") || rel.contains("/.claude/skills/") {
+        add(".agents/skills".len(), AgentFileKind::Skill, &[Speccoder]);
+    }
     out.map(|(_, mut f)| {
         f.readers.sort();
         f
@@ -535,18 +540,25 @@ pub fn blocking(root: &Path, state: &Path, reader: Option<Reader>) -> Vec<String
 }
 
 /// For each repository skill folder (`.claude/skills/x/`, relative to the
-/// top), whether it may be hosted: no link on its way, and every file in it
+/// project), whether it may be hosted: no link on its way, and every file in it
 /// trusted as it is now. One walk, read now — never from a kept report.
 #[must_use]
 pub fn skills_trusted(root: &Path, state: &Path, folders: &[&str]) -> Vec<bool> {
     let top = top_of(root);
+    let Ok(root) = root.canonicalize() else {
+        return vec![false; folders.len()];
+    };
+    let Ok(project) = root.strip_prefix(&top) else {
+        return vec![false; folders.len()];
+    };
     let recs = records(state, &top);
     let all = walk(&top, &names_at(&top));
     folders
         .iter()
         .map(|folder| {
-            let dir = folder.trim_end_matches('/');
-            let link = Path::new(dir)
+            let folder = project.join(folder.trim_end_matches('/'));
+            let dir = folder.to_string_lossy().replace('\\', "/");
+            let link = folder
                 .ancestors()
                 .filter(|a| !a.as_os_str().is_empty())
                 .any(|a| {
@@ -554,14 +566,15 @@ pub fn skills_trusted(root: &Path, state: &Path, folders: &[&str]) -> Vec<bool> 
                 });
             let inside: Vec<(&String, &Content)> = all
                 .iter()
-                .filter(|(p, _)| p.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))
+                .filter(|(p, _)| p.strip_prefix(&dir).is_some_and(|r| r.starts_with('/')))
                 .map(|(p, (_, c))| (p, c))
                 .collect();
             !link
                 && !inside.is_empty()
-                && inside
-                    .iter()
-                    .all(|(p, c)| state_of(recs.get(*p), &c.digest()) == AgentFileState::Trusted)
+                && inside.iter().all(|(p, c)| {
+                    matches!(c, Content::Bytes(_))
+                        && state_of(recs.get(*p), &c.digest()) == AgentFileState::Trusted
+                })
         })
         .collect()
 }

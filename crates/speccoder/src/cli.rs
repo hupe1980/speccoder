@@ -427,7 +427,28 @@ pub enum Command {
     },
     /// What this project asks of the projects it depends on (`[upstream.<name>]`), where each item stands, and what others ask of it.
     #[command(hide = true)]
-    Feedback,
+    Feedback {
+        /// Read the conversation identified in the feedback listing.
+        #[arg(long, value_name = "HANDLE")]
+        thread: Option<String>,
+        /// Read the next page of a conversation.
+        #[arg(long, requires = "thread", value_name = "CURSOR")]
+        cursor: Option<String>,
+        /// Preview a proposed upstream commit against this project's captured check.
+        #[arg(long, conflicts_with = "thread", value_name = "HANDLE")]
+        recheck: Option<String>,
+        /// Run the comparison shown by the preview bearing this input key.
+        #[arg(
+            long,
+            requires = "recheck",
+            conflicts_with = "retry",
+            value_name = "INPUT_KEY"
+        )]
+        run: Option<String>,
+        /// Retry an interrupted comparison after reviewing the preview.
+        #[arg(long, requires = "recheck", value_name = "INPUT_KEY")]
+        retry: Option<String>,
+    },
     /// The checkout's agent files (instructions, skills, an executor's settings) and your trust in each; agents read only what you trusted.
     #[command(hide = true)]
     Trust {
@@ -437,7 +458,7 @@ pub enum Command {
         /// Trust these files as they are now (repository-relative).
         paths: Vec<String>,
     },
-    /// Serve the feedback tools to your coding agent over stdio (MCP): report, list, withdraw, requests, resolve.
+    /// Serve the feedback tools to your coding agent over stdio (MCP), including local cross-project questions and answers.
     #[command(hide = true)]
     Mcp,
     /// Every project you used speccoder in: what waits in each, what runs, what it cost; `forget` one.

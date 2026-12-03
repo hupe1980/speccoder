@@ -1180,7 +1180,50 @@ fn main() {
     let result = match command {
         Command::Hooks { action } => hooks(path, action.as_ref(), machine),
         Command::Projects { action } => projects(path, action.as_ref()),
-        Command::Feedback => match speccoder_runtime::worktree::state_dir() {
+        Command::Feedback {
+            thread,
+            cursor,
+            recheck,
+            run,
+            retry,
+        } => match speccoder_runtime::worktree::state_dir() {
+            Some(state) if let Some(handle) = thread.as_deref() => {
+                use speccoder_core::{CommandData, CommandResult, CommandStatus};
+                match speccoder_runtime::service::feedback::thread(
+                    &state,
+                    path,
+                    handle,
+                    cursor.as_deref(),
+                ) {
+                    Ok(t) => {
+                        CommandResult::new("feedback", CommandStatus::Ok, "Feedback conversation")
+                            .with_data(CommandData::FeedbackThread(Box::new(t)))
+                    }
+                    Err(e) => CommandResult::new("feedback", CommandStatus::UsageError, &e)
+                        .with_code("USAGE"),
+                }
+            }
+            Some(state) if let Some(handle) = recheck.as_deref() => {
+                use speccoder_core::{
+                    CommandData, CommandResult, CommandStatus, feedback::RecheckMode,
+                };
+                let (mode, key) = if let Some(key) = run.as_deref() {
+                    (RecheckMode::Run, Some(key))
+                } else if let Some(key) = retry.as_deref() {
+                    (RecheckMode::Retry, Some(key))
+                } else {
+                    (RecheckMode::Preview, None)
+                };
+                match speccoder_runtime::service::feedback::recheck(&state, path, handle, mode, key)
+                {
+                    Ok(view) => {
+                        CommandResult::new("feedback", CommandStatus::Ok, "Consumer recheck")
+                            .with_data(CommandData::FeedbackRecheck(Box::new(view)))
+                    }
+                    Err(e) => CommandResult::new("feedback", CommandStatus::UsageError, &e)
+                        .with_code("USAGE"),
+                }
+            }
             Some(state) => speccoder_runtime::service::feedback::report(&state, path),
             None => no_state("feedback"),
         },
@@ -2749,7 +2792,7 @@ fn command_name(command: Option<&Command>) -> &'static str {
             C::Doctor { .. } => "doctor",
             C::Hooks { .. } => "hooks",
             C::Projects { .. } => "projects",
-            C::Feedback => "feedback",
+            C::Feedback { .. } => "feedback",
             C::Mcp => "mcp",
             C::Trust { .. } => "trust",
             C::Done { .. } => "done",

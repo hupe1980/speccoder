@@ -11,25 +11,8 @@ use serde_json::json;
 use speccoder_core::snapshot::Severity;
 use speccoder_runtime::tools::policy::{Decision, Policy};
 
-/// The releases speccoder supports, one committed fixture each.
-const SUPPORTED: [&str; 6] = ["0.13.4", "0.15.2", "0.16.5", "1.0.13", "1.1.3", "1.2.3"];
-
-/// The supported releases, plus any in `SPECCODER_COMPAT_VERSIONS` (the
-/// scheduled job's newest release, generated just before).
-fn versions() -> Vec<String> {
-    let mut v: Vec<String> = SUPPORTED.iter().map(|s| (*s).to_owned()).collect();
-    if let Ok(extra) = std::env::var("SPECCODER_COMPAT_VERSIONS") {
-        v.extend(
-            extra
-                .split(',')
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty()),
-        );
-    }
-    v.sort();
-    v.dedup();
-    v
-}
+/// Historical Claude installations retain the upstream task templates.
+const LEGACY: [&str; 6] = ["0.13.4", "0.15.2", "0.16.5", "1.0.13", "1.1.3", "1.2.3"];
 
 fn fixture(version: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -39,8 +22,7 @@ fn fixture(version: &str) -> PathBuf {
 
 #[test]
 fn every_supported_release_has_a_fixture() {
-    for v in versions() {
-        let v = v.as_str();
+    for v in LEGACY {
         let f = fixture(v);
         assert_eq!(
             std::fs::read_to_string(f.join("VERSION")).unwrap().trim(),
@@ -56,8 +38,7 @@ fn every_supported_release_has_a_fixture() {
 
 #[test]
 fn inspect_reads_each_releases_project_and_its_own_task_template() {
-    for v in versions() {
-        let v = v.as_str();
+    for v in LEGACY {
         let snap =
             speccoder_speckit::inspect(&fixture(v), None).unwrap_or_else(|e| panic!("{v}: {e:?}"));
         let errors: Vec<_> = snap
@@ -98,8 +79,7 @@ fn inspect_reads_each_releases_project_and_its_own_task_template() {
 #[test]
 fn each_releases_skills_are_hosted_and_their_scripts_allowed() {
     let planning = Policy::new(&[], &[]).authoring();
-    for v in versions() {
-        let v = v.as_str();
+    for v in LEGACY {
         let root = fixture(v);
         let skills = speccoder_runtime::skills::discover(&root);
         for name in [
@@ -158,6 +138,110 @@ fn each_releases_skills_are_hosted_and_their_scripts_allowed() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// Check a disposable upstream capture before publishing a compatibility claim.
+#[test]
+fn current_profile_selection_tasks_and_skills() {
+    use speccoder_core::snapshot::SelectionReason;
+    let roots = std::env::var_os("SPECCODER_SPECKIT_CANDIDATE").map_or_else(
+        || vec![fixture("1.4.7-codex"), fixture("1.4.7-claude")],
+        |path| vec![PathBuf::from(path)],
+    );
+    for root in roots {
+        let read = |rel: &str| {
+            std::fs::read_to_string(root.join(rel))
+                .unwrap_or_else(|e| panic!("{}: {e}", root.join(rel).display()))
+        };
+        let version = read("VERSION");
+        let init: serde_json::Value =
+            serde_json::from_str(&read(".specify/init-options.json")).unwrap();
+        let origin: serde_json::Value = serde_json::from_str(&read("origin.json")).unwrap();
+        assert_eq!(init["speckit_version"], version.trim());
+        assert_eq!(origin["release"], version.trim());
+        assert_eq!(origin["profile"], init["integration"]);
+        let (skills_dir, other) = match origin["profile"].as_str() {
+            Some("codex") => (".agents/skills", ".claude/skills"),
+            Some("claude") => (".claude/skills", ".agents/skills"),
+            profile => panic!("{}: unknown profile {profile:?}", root.display()),
+        };
+        assert!(
+            !root.join(other).exists(),
+            "{} should contain one profile",
+            root.display()
+        );
+        let snapshot = speccoder_speckit::inspect(&root, None).unwrap();
+        assert!(
+            !snapshot
+                .diagnostics
+                .iter()
+                .any(|d| d.severity == Severity::Error),
+            "{:?}",
+            snapshot.diagnostics
+        );
+        assert_eq!(snapshot.selection.reason, SelectionReason::Recorded);
+        let feature = snapshot.feature.unwrap();
+        assert_eq!(feature.feature.name, "001-sample");
+        let parsed = feature.tasks.unwrap();
+        let states: Vec<_> = parsed
+            .tasks
+            .iter()
+            .map(|t| (t.id.as_str(), t.done))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("T001", true),
+                ("T002", false),
+                ("T003", false),
+                ("T004", false)
+            ]
+        );
+        let skills = speccoder_runtime::skills::discover(&root);
+        let matches: Vec<_> = skills.iter().filter(|s| s.name == "speckit-plan").collect();
+        assert_eq!(matches.len(), 1);
+        let plan = matches[0];
+        assert!(plan.refused.is_none());
+        assert_eq!(plan.path, format!("{skills_dir}/speckit-plan/SKILL.md"));
+        assert!(
+            speccoder_runtime::skills::instruction(&root, plan, "the release probe")
+                .unwrap()
+                .contains("the release probe")
+        );
+    }
+}
+
+#[test]
+fn openspec_profile_planning_entry_points() {
+    let capture = std::env::var_os("SPECCODER_OPENSPEC_CANDIDATE").map_or_else(
+        || {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../speccoder-openspec/tests/fixtures/2.3.0")
+        },
+        PathBuf::from,
+    );
+    let root = capture.join("sample").canonicalize().unwrap();
+    let planning = speccoder_runtime::format::at(&root).planning();
+    let skills = speccoder_runtime::skills::discover_with(&root, planning);
+    for name in ["openspec", "openspec-propose"] {
+        let installed: Vec<_> = skills.iter().filter(|s| s.name == name).collect();
+        assert_eq!(installed.len(), 1, "{name} in {}", root.display());
+        let skill = installed[0];
+        let path = root.join(&skill.path);
+        assert!(path.is_file());
+        assert_eq!(path.canonicalize().unwrap(), path);
+        if name == "openspec" {
+            assert!(
+                skill
+                    .refused
+                    .as_deref()
+                    .is_some_and(|why| why.contains("speccoder spec propose"))
+            );
+        } else {
+            assert!(skill.refused.is_none());
+            assert!(speccoder_runtime::skills::instruction(&root, skill, "feature").is_ok());
         }
     }
 }

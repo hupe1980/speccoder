@@ -44,7 +44,15 @@ pub fn list_in(path: &Path, state: Option<&Path>) -> CommandResult {
     let format = crate::format::at(&root);
     let found = match state {
         Some(state) => skills::discover_trusted(&root, format.planning(), state),
-        None => skills::discover_with(&root, format.planning()),
+        None => skills::discover_with(&root, format.planning())
+            .into_iter()
+            .map(|mut skill| {
+                skill
+                    .refused
+                    .get_or_insert_with(|| skills::UNTRUSTED.to_owned());
+                skill
+            })
+            .collect(),
     };
     let message = if found.is_empty() {
         format.messages().no_skills.to_owned()
@@ -653,6 +661,23 @@ pub fn run(
     arguments: &str,
     options: &RunOptions,
 ) -> CommandResult {
+    // A format's unsupported entry points have actionable alternatives
+    // even on a checkout without a configured model.
+    let planning = crate::format::at(path).planning();
+    let qualified = format!("{}{name}", planning.prefix);
+    if ((planning.refused)(name).is_some() || (planning.refused)(&qualified).is_some())
+        && let Ok(root) = root_of(path)
+        && let Some(skill) = skills::discover_with(&root, planning)
+            .into_iter()
+            .find(|s| s.name == name || s.name == qualified)
+        && let Some(why) = skill.refused
+    {
+        return CommandResult::new(
+            "skill",
+            CommandStatus::UsageError,
+            &format!("`{}` is not hosted: {why}", skill.name),
+        );
+    }
     crate::with_driver("skill", path, None, |state, provider, key| {
         run_in(
             path,

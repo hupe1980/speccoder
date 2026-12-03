@@ -139,7 +139,7 @@ fn check(path: &str, tasks: &[Task], diags: &mut Vec<Diagnostic>) {
                 "tasks.md contains no tasks",
             )
             .at(path)
-            .hint("speccoder spec tasks generates them (/speckit-tasks in your editor)"),
+            .hint("speccoder spec tasks generates them"),
         );
         return;
     }

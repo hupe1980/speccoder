@@ -2208,7 +2208,7 @@
         "path": ".specify/memory/constitution.md",
         "line": null,
         "message": "the constitution is still the Spec Kit template",
-        "hint": "speccoder spec constitution fills it in (/speckit-constitution in your editor)"
+        "hint": "speccoder spec constitution fills it in"
       },
       {
         "severity": "warning",

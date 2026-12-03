@@ -30,22 +30,16 @@
 
 ## 💡 Why
 
-Coding agents are good at writing code and too good at declaring victory. speccoder separates the two: a model proposes, and code decides.
+speccoder works from the spec and shows what each change proved.
 
-- 🧪 **Evidence decides.** The spec's acceptance examples become one oracle per story; a task is verified by the scenarios it turns from red to green; your checks must not regress; the diff is audited for weakened tests; and plausible wrong versions of the change must fail the tests (the acceptance strength on every tick).
-- 🔒 **Isolated and sandboxed.** Work happens on `speccoder/<feature>` in a worktree of its own. Every command runs in an OS sandbox ([procage](https://github.com/hupe1980/procage): Seatbelt on macOS, Landlock and seccomp on Linux): writes only to the worktree (your package caches stay read-only), no credentials, no network beyond loopback unless you allow it.
-- 🛡️ **A checkout you trust.** What a repository tells agents — `AGENTS.md`, skills, an agent's settings with their hooks — is trusted by its digest: agents read only what you trusted, and you review a change as a diff. speccoder's own git never runs a program the checkout chose.
-- 🚦 **Every call governed.** Each tool call is allowed, sent to you, or denied before it runs; a command the sandbox confines runs without asking and is listed in the evidence. An approval covers exactly what you saw — that file, that command, that tool — and ends with the run. Every decision records who made it.
-- ✅ **Done means shippable.** `speccoder done` checks what passing tests don't: a changelog entry, docs whose links resolve and that describe what is there, current screenshots, no stale version, green CI. A pull request opens only when every line holds, and its description lists them.
-- 🔀 **Merge before merge.** `speccoder forecast` pairs your branch with every other open branch — a teammate's, another agent's — and runs your frozen oracle on each merge: *Dana's branch breaks US1-2* before anyone merges, not after. Textual conflicts are named too; nothing is ever called *safe*.
-- 🙋 **One story, one holder.** A run claims its story on your shared remote before it starts: Sam's agent stops at *US2 is claimed by Dana* instead of doing it twice. A claim is a git ref, so there is no server or account; claims run out after a day and end when the work is merged.
-- 💾 **Durable and replayable.** Every model and tool call is journaled. A killed run resumes without repeating finished calls; a recorded run replays offline.
-- 🧾 **Proof a maintainer can check.** Every tick leaves signed in-toto statements in git. `speccoder attest verify --branch` (no model, no network) checks each `[X]` against them, and its GitHub Action posts the result as the `speccoder / evidence` check ([proof in pull requests](https://hupe1980.github.io/speccoder/docs/verifier/)).
-- 🤖 **Your model, or your agent.** Anthropic, OpenAI, Amazon Bedrock, any OpenAI-compatible server (Ollama, vLLM, …), or an agent — GitHub Copilot, OpenCode, Claude Code, Codex, Gemini CLI — making the attempts over ACP, every call it routes through speccoder decided by it (its own tools run as you).
+- **Verification.** Frozen tests exercise the acceptance examples. The verdict records which scenarios turned green, whether your checks regressed and whether the diff weakened tests.
+- **Isolation.** Code changes run in a dedicated worktree. You review tool requests and changes to trusted agent files. [Sandbox and permissions](https://hupe1980.github.io/speccoder/docs/security/)
+- **Review.** Inspect the task, diff and evidence together. With signing configured, reviewers can verify the branch offline or in a pull request. [Evidence verification](https://hupe1980.github.io/speccoder/docs/verifier/)
+- **Providers.** Use Anthropic, OpenAI, Amazon Bedrock, an OpenAI-compatible server or an external coding agent. [Configuration](https://hupe1980.github.io/speccoder/docs/configuration/)
 
 ## 🚀 Quickstart
 
-You need git, a Spec Kit project (Spec Kit 0.13 to 1.4), an OpenSpec project (1.0 or newer) or a [Kiro or cc-sdd spec](https://hupe1980.github.io/speccoder/docs/kiro/), and a model. No project yet: `speccoder new md2csv --idea "a CLI that turns Markdown tables into CSV"` makes one with the stack's and the spec tool's own commands, shown before they run (or **New Project** in `speccoder ui`); `speccoder sample` replays a recorded run, no key needed.
+Start in a git repository with Spec Kit, OpenSpec or Kiro specs. To try a recorded run without a model key, use `speccoder sample`. [Tested formats](https://hupe1980.github.io/speccoder/docs/integrations/#planning-format-coverage)
 
 ```sh
 brew install hupe1980/tap/speccoder
@@ -90,7 +84,7 @@ Then, as you need them:
 
 - 👀 **Watch and decide.** At a terminal, `run` is a live dashboard that asks approvals with one key; [the app](#-the-app) shows the same work. The model's reasoning and words appear beside its calls — its account, never evidence.
 - 🗂️ **Several projects.** **Projects** (or `speccoder projects`) shows what waits in every project; **Decide in ‹project›** opens it in its own window at the item; a stop caused by another project is reported there as a bug in one step.
-- 📮 **Feedback between projects.** Your agent asks the projects you depend on for fixes through `speccoder mcp`; they see it in Needs You, and you see each item's status — or get it as a ready GitHub issue.
+- 📮 **Feedback between projects.** Ask or answer a dependency question in a shared thread. For a local Cargo path dependency, check the proposed commit against a frozen consumer test. [Feedback guide](https://hupe1980.github.io/speccoder/docs/feedback/)
 - ⚙️ **Automate.** Every command takes `--json` or `--events`, both with [published schemas](https://hupe1980.github.io/speccoder/docs/cli/#json-output); every failure names a [code](https://hupe1980.github.io/speccoder/docs/codes/) and the command that fixes it.
 - 🐙 **Work from GitHub.** `speccoder auth login` once; `speccoder issue start 42` specifies a feature from an issue, `speccoder pr` opens a draft whose description is the evidence. No `gh` needed.
 - 💬 **Ask, explore.** `speccoder ask "why is T004 blocked?"` (⌘L in the app) answers from what it read, each source checked against the reads, and changes nothing; `speccoder spec explore "…"` weighs approaches before there is a spec and starts one from the brief you chose.
@@ -136,6 +130,8 @@ Early (0.x): it works end to end on small projects with OpenAI, Anthropic and lo
 
 ## 🧑‍💻 Development
 
+Run `just compat` to check the reviewed planning-format fixtures offline with Cargo dependencies cached. To investigate a released format update, start with the [capture and replay commands](https://hupe1980.github.io/speccoder/docs/integrations/#planning-format-coverage).
+
 | Crate | Role |
 |---|---|
 | `speccoder-core` | Pure domain types: no IO, no async |
@@ -146,7 +142,7 @@ Early (0.x): it works end to end on small projects with OpenAI, Anthropic and lo
 | `speccoder-web` | The web interface's host: the embedded UI (Svelte, in `ui/`) and its API, on 127.0.0.1 |
 | `speccoder` | The CLI (and the desktop window, feature `app`) |
 
-- ✅ `just ci` runs every gate CI runs: formatting, clippy, tests, cargo-deny, layering, docs, a package dry run, the cold-start budget and the release scripts' tests. It needs `just`, `cargo-nextest` and `cargo-deny`; the toolchain is pinned in `rust-toolchain.toml`.
+- ✅ `just ci` runs the Rust, compatibility, packaging and release-script checks. Install `just`, `cargo-nextest`, `cargo-deny` and Python 3.11 or newer. Rust is pinned in `rust-toolchain.toml`.
 - 🎨 `just ui` checks, tests and rebuilds the web interface into its committed bundle (needs Node).
 - 🌐 `just site` serves the documentation site (needs [Zola](https://www.getzola.org/)).
 - 🎯 [`evals/`](https://github.com/hupe1980/speccoder/tree/main/evals) holds spec projects with hidden oracles and impossible tasks that measure whether completions are really correct.

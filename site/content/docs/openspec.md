@@ -18,7 +18,7 @@ speccoder runs [OpenSpec](https://github.com/Fission-AI/OpenSpec) changes under 
 | Order | phases, `[P]` runs, `depends on` | a chain: groups in order, tasks in order |
 | Intent the model cannot edit | `.specify/`, `specs/` | all of `openspec/` |
 
-Supported: OpenSpec 1.0 and newer, the default `spec-driven` schema, in the repository's own `openspec/` directory.
+Speccoder reads the default `spec-driven` schema in the repository’s own `openspec/` directory. The reviewed release fixtures cover 1.14.3 and 2.3.0.
 
 ## Running a change
 
@@ -60,7 +60,7 @@ Warnings do not stop a run:
 | `unnumbered_section` | a group heading without a number; its tasks run after everything before them |
 | `extension_dependency` | `depends on 1.2` is speccoder's extension; OpenSpec ignores it |
 
-When `openspec` is on your PATH, `speccoder run` also runs `openspec validate --strict --json` and `openspec instructions apply --json` (read-only, sandboxed, telemetry off). Its validation errors (`crosscheck_error`) and a different task count (`crosscheck_mismatch`) stop the run. Without `openspec`, this cross-check is skipped.
+When a supported OpenSpec CLI is on your PATH, `speccoder run` compares its strict validation and apply instructions with the local change before calling a model. Both commands must succeed and describe the selected change. Speccoder checks the counts, source lines and completion flags of its tasks. A failed command, incomplete answer or disagreement identifies the affected check. When the CLI is unavailable, the run records that it skipped this comparison. [Reviewed format coverage](@/docs/integrations.md#planning-format-coverage)
 
 ## What the model may run
 
@@ -73,6 +73,9 @@ When `openspec` is on your PATH, `speccoder run` also runs `openspec validate --
 Every command in an OpenSpec project runs with `OPENSPEC_TELEMETRY=0`, `DO_NOT_TRACK=1` and `OPENSPEC_NO_UPDATE_CHECK=1`. Writes under `openspec/` are refused during implementation; a command that changes them fails the verdict. OpenSpec's per-tool commands and skills (`.agents/skills/openspec-*/` and the links to them, `.claude/skills/openspec-*/`, `.claude/commands/opsx/`, …) are [agent configuration](@/docs/security.md#the-policy), protected like any other.
 
 ## Planning
+
+OpenSpec 2.3 installs a general router and direct skills. In speccoder, use `speccoder spec propose` to draft a change or `speccoder spec explore` to investigate. The router’s listing points to these commands. Listing skills reads the project and leaves lifecycle actions idle.
+
 
 ```sh
 speccoder spec                       # OpenSpec's installed skills
@@ -102,3 +105,5 @@ Run it in your checkout, typically after merging `speccoder/<id>`.
 ## Not supported
 
 Shared stores, custom schemas, parallel tasks (a change is a chain), and absence checks for REMOVED requirements.
+
+The repository’s offline compatibility test reads the upstream validation and task JSON for each reviewed fixture. Missing or malformed output fails the check. It compares the selected change and each task’s line and completion state, as well as the totals.

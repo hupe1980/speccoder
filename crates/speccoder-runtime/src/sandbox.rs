@@ -187,6 +187,10 @@ pub const CACHES: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
+    /// An explicit read allowlist for a hermetic check. Other command profiles
+    /// retain the ordinary read policy with configured hidden trees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readable: Option<Vec<PathBuf>>,
     /// Writable trees (the workspace first).
     pub writable: Vec<PathBuf>,
     /// Unreadable trees.
@@ -268,6 +272,7 @@ impl Profile {
         // Short (Unix socket paths are limited to ~104 bytes) and per workspace.
         let tmp = canonical(&std::env::temp_dir()).join(format!("speccoder-{digest}"));
         let profile = Self {
+            readable: None,
             writable,
             hidden,
             read_only: Vec::new(),
@@ -475,6 +480,15 @@ impl Sandboxed {
     /// Runs `inv` with `network` instead of the profile's.
     #[must_use]
     pub fn run_with_network(&self, inv: &Invocation, network: Network) -> Outcome {
+        self.run_cancellable(inv, network, None)
+    }
+
+    pub(crate) fn run_cancellable(
+        &self,
+        inv: &Invocation,
+        network: Network,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Outcome {
         let profile = self.profile.clone().with_network(network);
         let failed = |e: String| Outcome {
             exit_code: None,
@@ -511,7 +525,7 @@ impl Sandboxed {
             }
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        return procage::run(&profile, &Invocation { env, ..inv.clone() });
+        return procage::run_cancellable(&profile, &Invocation { env, ..inv.clone() }, cancel);
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let _ = env;
@@ -598,12 +612,12 @@ pub fn runner(root: &Path, config: &Config) -> Result<(Runner, Option<String>), 
     // cannot confine means no sandbox, and `mode` decides.
     match backend().and_then(|backend| Ok((backend, fit(&profile)?))) {
         Ok((backend, (profile, notice))) => Ok((
-            Runner::Sandboxed(Sandboxed {
+            Runner::Sandboxed(Box::new(Sandboxed {
                 profile,
                 backend,
                 network_allow: config.network_allow.clone(),
                 network_allow_prefix: config.network_allow_prefix.clone(),
-            }),
+            })),
             notice,
         )),
         Err(e) if config.mode == Mode::Required => Err(format!(
@@ -692,7 +706,7 @@ pub type Wrapped = (Vec<String>, Option<Vec<(String, String)>>);
 #[derive(Debug, Clone)]
 pub enum Runner {
     /// Confined.
-    Sandboxed(Sandboxed),
+    Sandboxed(Box<Sandboxed>),
     /// Not confined.
     Plain,
 }

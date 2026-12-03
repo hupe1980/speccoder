@@ -1,13 +1,13 @@
 +++
 title = "Attestations"
-description = "The signed in-toto statements every tick leaves in git, how anyone checks them with speccoder or with ssh-keygen, gpg and cosign, and what a signature does and does not prove."
+description = "Inspect the in-toto statements attached to task commits, configure signing and verify the evidence offline."
 weight = 95
 
 [extra]
 group = "Trust"
 +++
 
-Anyone who can write the branch can write a commit's trailers. So every tick also leaves **signed statements** of what was checked, against which tree, under which judge configuration, with which verdict, kept in git where any reviewer re-checks them offline.
+With attestations enabled, each tick records the checked tree, judge configuration and verdict in a git note. Configure a signing key so reviewers can verify who signed those statements.
 
 ## What a tick leaves
 

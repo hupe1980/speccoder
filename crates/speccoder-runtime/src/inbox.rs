@@ -1873,11 +1873,21 @@ fn feedback_items(path: &Path, state: &Path) -> Vec<InboxItem> {
     let mut out = Vec::new();
     let mut by_source: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for r in crate::feedback::requests(state, path) {
-        if matches!(r.status, Status::NotSeen) || r.changed {
-            by_source
-                .entry(r.source.clone())
-                .or_default()
-                .push(format!("{} — {}", r.item.id, r.item.title));
+        let waiting = r
+            .thread
+            .as_ref()
+            .is_some_and(|t| t.pending_for.iter().any(|p| p == "target"));
+        if matches!(r.status, Status::NotSeen) || r.changed || waiting {
+            by_source.entry(r.source.clone()).or_default().push(format!(
+                "{} — {}{}",
+                r.item.id,
+                r.item.title,
+                if waiting {
+                    " (awaiting your answer)"
+                } else {
+                    ""
+                }
+            ));
         }
     }
     for (source, lines) in by_source {
@@ -1894,24 +1904,32 @@ fn feedback_items(path: &Path, state: &Path) -> Vec<InboxItem> {
         let news: Vec<String> = up
             .items
             .iter()
-            .filter(|i| matches!(i.status, Status::Fixed { .. } | Status::Declined { .. }))
+            .filter(|i| {
+                matches!(i.status, Status::Fixed { .. } | Status::Declined { .. })
+                    || i.thread
+                        .as_ref()
+                        .is_some_and(|t| t.pending_for.iter().any(|p| p == "source"))
+            })
             .map(|i| {
                 format!(
                     "{} — {}: {}",
                     i.item.id,
                     i.item.title,
-                    crate::feedback::word(&i.status)
+                    if i.thread
+                        .as_ref()
+                        .is_some_and(|t| t.pending_for.iter().any(|p| p == "source"))
+                    {
+                        "awaiting your answer".to_owned()
+                    } else {
+                        crate::feedback::word(&i.status)
+                    }
                 )
             })
             .collect();
         if !news.is_empty() {
             out.push(item(
                 Kind::Feedback,
-                format!(
-                    "{} answered {}",
-                    up.name,
-                    count(news.len(), "item", "items")
-                ),
+                format!("{} updated {}", up.name, count(news.len(), "item", "items")),
                 news.join(" · "),
             ));
         }

@@ -4,10 +4,17 @@
 //! other project decided it. speccoder reads the file as written and
 //! writes it only through the agent's tools.
 
+mod recheck;
+pub use recheck::{
+    RecheckMode, RecheckObservation, RecheckReceipt, RecheckSelection, RecheckState,
+    RecheckVerdict, RecheckView,
+};
+
 use serde::{Deserialize, Serialize};
 
 /// One open item of an outbox.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FeedbackItem")]
 pub struct Item {
     /// `AP-43`, or `FB-3` for a heading without an id of its own.
     pub id: String,
@@ -15,6 +22,12 @@ pub struct Item {
     pub title: String,
     /// The item's text, up to the next heading.
     pub text: String,
+    /// Locally issued binding in a Markdown comment. Resolve it against host state before use.
+    #[serde(skip)]
+    pub incarnation: Option<String>,
+    /// More than one Markdown heading uses this item's underlying identifier.
+    #[serde(skip)]
+    pub ambiguous: bool,
     /// Over title and text: a change since a decision shows.
     pub digest: String,
 }
@@ -136,17 +149,43 @@ fn spans(text: &str) -> (Vec<Span>, Option<(usize, usize)>) {
             }
         }
     };
+    let label = |i: usize| {
+        leading_id(&hs[i].words).unwrap_or_else(|| {
+            let d = digest(&hs[i].words, "");
+            (format!("FB-{}", &d[..6]), hs[i].words.clone())
+        })
+    };
+    let mut counts = std::collections::BTreeMap::new();
+    for &i in &pick {
+        *counts.entry(label(i).0).or_insert(0usize) += 1;
+    }
     let mut seen = std::collections::BTreeSet::new();
     let out = pick
         .into_iter()
         .map(|i| {
             let end = end_of(i);
-            let body = lines[hs[i].line + 1..end].join("\n").trim().to_owned();
-            let (mut id, title) = leading_id(&hs[i].words).unwrap_or_else(|| {
-                // No id of its own: one from its words, stable as items move.
-                let d = digest(&hs[i].words, "");
-                (format!("FB-{}", &d[..6]), hs[i].words.clone())
+            let content = &lines[hs[i].line + 1..end];
+            let mut markers = content.iter().filter(|l| l.starts_with(MARKER));
+            let incarnation = markers.next().map(|line| {
+                if markers.next().is_some() {
+                    String::new()
+                } else {
+                    line.strip_prefix(MARKER)
+                        .and_then(|s| s.strip_suffix(" -->"))
+                        .unwrap_or_default()
+                        .to_owned()
+                }
             });
+            let body = content
+                .iter()
+                .copied()
+                .filter(|l| !l.starts_with(MARKER))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_owned();
+            let (mut id, title) = label(i);
+            let ambiguous = counts[&id] > 1;
             if !seen.insert(id.clone()) {
                 id = format!("{id}-{}", hs[i].line + 1);
                 seen.insert(id.clone());
@@ -155,6 +194,8 @@ fn spans(text: &str) -> (Vec<Span>, Option<(usize, usize)>) {
                 start: hs[i].line,
                 end,
                 item: Item {
+                    incarnation,
+                    ambiguous,
                     digest: digest(&title, &body),
                     id,
                     title,
@@ -194,6 +235,26 @@ pub fn next_id(text: &str) -> String {
     }
 }
 
+const MARKER: &str = "<!-- speccoder-thread: ";
+
+/// Insert a locally issued marker after the selected heading while preserving all other bytes.
+#[must_use]
+pub fn bind_item(text: &str, id: &str, handle: &str) -> Option<String> {
+    let span = spans(text).0.into_iter().find(|s| s.item.id == id)?;
+    if span.item.incarnation.is_some() {
+        return None;
+    }
+    let at = text
+        .split_inclusive('\n')
+        .take(span.start + 1)
+        .map(str::len)
+        .sum();
+    let (head, tail) = text.split_at(at);
+    let eol = if head.ends_with("\r\n") { "\r\n" } else { "\n" };
+    let sep = if head.ends_with('\n') { "" } else { eol };
+    Some(format!("{head}{sep}{MARKER}{handle} -->{eol}{tail}"))
+}
+
 /// Text an agent wrote, made safe as an item's body: no line can open a
 /// heading or a code fence of the file.
 fn inert(body: &str) -> String {
@@ -201,7 +262,11 @@ fn inert(body: &str) -> String {
         .lines()
         .map(|l| {
             let t = l.trim_start();
-            if t.starts_with('#') || t.starts_with("```") || t.starts_with("~~~") {
+            if t.starts_with('#')
+                || t.starts_with("```")
+                || t.starts_with("~~~")
+                || t.starts_with(MARKER)
+            {
                 format!("\\{l}")
             } else {
                 l.to_owned()
@@ -281,6 +346,7 @@ pub fn remove(text: &str, id: &str) -> Option<String> {
 /// Where an item stands, as the other project decided it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
+#[schemars(rename = "FeedbackStatus")]
 pub enum Status {
     /// The other project has not decided on it.
     NotSeen,
@@ -334,6 +400,9 @@ pub struct Tracked {
     /// It changed since the other project decided on it.
     #[serde(default)]
     pub changed: bool,
+    /// Conversation and pending participants for locally bound requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadSummary>,
 }
 
 /// An upstream a project declares, and what it asks of it.
@@ -370,6 +439,86 @@ pub struct Request {
     /// It changed since this project decided.
     #[serde(default)]
     pub changed: bool,
+    /// Conversation and pending participants for locally bound requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadSummary>,
+}
+
+/// A question opens a request for input. An answer refers to one question.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "FeedbackMessageKind")]
+pub enum MessageKind {
+    /// Ask the other project for input.
+    Question,
+    /// Answer the other project's question.
+    Answer,
+}
+
+/// One persisted, attributed contribution to a feedback conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FeedbackMessage")]
+pub struct Message {
+    /// Unique receipt within the thread.
+    pub id: String,
+    /// Request text that the sender observed.
+    pub revision: String,
+    /// Participant role: source or target.
+    pub author: String,
+    /// Question or answer.
+    pub kind: MessageKind,
+    /// Answered question's receipt.
+    pub parent: Option<String>,
+    /// Masked, display-safe content.
+    pub text: String,
+    /// Unix seconds at publication.
+    pub at: u64,
+    /// Durable, one-based sequence for this author on this thread.
+    pub sequence: u64,
+    /// Author's retry key.
+    pub operation_id: String,
+}
+
+/// Current state of a local conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ThreadSummary {
+    /// Engine-issued identifier scoped to the original edge.
+    pub handle: String,
+    /// SHA-256 of framed request text.
+    pub revision: String,
+    /// Participant roles with outstanding questions to answer.
+    pub pending_for: Vec<String>,
+    /// Both participants' checkout and state could be read.
+    pub peer_available: bool,
+    /// Unix seconds of a successful observation.
+    pub last_observed_at: Option<u64>,
+    /// Current availability, closure or binding problem.
+    pub problem: Option<String>,
+}
+
+/// One bounded snapshot page of an attributed project conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FeedbackThread {
+    /// Current summary.
+    pub summary: ThreadSummary,
+    /// Reporting project's canonical checkout.
+    pub source: String,
+    /// Receiving project's canonical checkout.
+    pub target: String,
+    /// Original request at the observed revision.
+    pub request: Item,
+    /// Receiving project's decision.
+    pub status: Status,
+    /// Whether the original consumer report captured a frozen assertion.
+    #[serde(default)]
+    pub recheck_attached: bool,
+    /// Engine-authored results from this consumer for this request incarnation.
+    #[serde(default)]
+    pub rechecks: Vec<RecheckReceipt>,
+    /// At most fifty messages, with parents first.
+    pub messages: Vec<Message>,
+    /// Cursor bound to this thread and the captured authors' sequences.
+    pub next_cursor: Option<String>,
 }
 
 /// `speccoder feedback`: what this project asks of others, and what others

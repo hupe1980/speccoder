@@ -1470,6 +1470,13 @@ pub fn router(s: Shared) -> Router {
         .route("/api/editor", get(editor::list).post(editor::choose))
         .route("/api/editor/open", post(editor::open))
         .route("/api/feedback", get(feedback::list))
+        .route("/api/feedback/thread", get(feedback::thread))
+        .route(
+            "/api/feedback/recheck",
+            get(feedback::recheck_preview).post(feedback::feedback_recheck),
+        )
+        .route("/api/feedback/reply", post(feedback::feedback_reply))
+        .route("/api/feedback/bind", post(feedback::feedback_bind))
         .route("/api/feedback/decide", post(feedback::decide))
         .route("/api/feedback/prepared", get(feedback::prepared))
         .route("/api/feedback/issue", post(feedback::file))

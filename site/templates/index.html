@@ -38,7 +38,7 @@
     <div class="hero-copy">
       <p class="eyebrow">For Spec Kit, OpenSpec and Kiro projects</p>
       <h1>Spec-driven coding,<br><span class="accent-text">decided by evidence.</span></h1>
-      <p class="lead">speccoder implements your feature task by task. Before a story's first task it turns the spec's acceptance examples into tests that must fail; after each attempt it runs them, your checks and an audit of the diff. A task is ticked only when the evidence holds — never on the model's word.</p>
+      <p class="lead">speccoder turns acceptance examples into tests, implements the feature in its own worktree and shows which scenarios went from red to green.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="{{ get_url(path='@/docs/quickstart.md') }}">Get started</a>
         <a class="btn btn-ghost" href="{{ get_url(path='@/docs/how-it-works.md') }}">How it works</a>
@@ -71,8 +71,8 @@
 
 <section class="band" aria-labelledby="why">
   <div class="wrap">
-    <h2 id="why" class="section-title">A coding agent that cannot mark its own homework</h2>
-    <p class="section-lead">Agents are good at writing code and too good at declaring victory. speccoder separates the two: a model proposes, and code decides.</p>
+    <h2 id="why" class="section-title">How a task is checked</h2>
+    <p class="section-lead">Follow one task from its first failing test to the commit that passes it.</p>
     <ol class="steps">
       <li><span class="step-n">1</span><div><h3>Ready</h3><p>The next task whose dependencies in <code>tasks.md</code> are met.</p></div></li>
       <li><span class="step-n">2</span><div><h3>Red</h3><p>Once per story: tests derived from its acceptance examples, through the product, committed before any code. The implementer cannot change them.</p></div></li>
@@ -85,8 +85,8 @@
 
 <section aria-labelledby="app">
   <div class="wrap">
-    <h2 id="app" class="section-title">Your decisions, not the agent's chores</h2>
-    <p class="section-lead">The agents do the coding; you decide what only a person can. <code>speccoder ui</code> opens the project as an app on your machine: what blocks you first — in every project — the riskiest work to review next, each task's evidence and the thread of what its attempt did, the spec to sign off requirement by requirement, the code and the report — and Ask (⌘L), which answers about the project from what it read and changes nothing.</p>
+    <h2 id="app" class="section-title">Your project inbox</h2>
+    <p class="section-lead">Open <code>speccoder ui</code> to answer a question, approve a tool call or review a task’s evidence. The inbox shows what needs your input across open projects.</p>
     <figure class="app-shot">
       <img class="shot-light" src="{{ get_url(path='screenshots/inbox-light.webp') }}" alt="Needs You: a call waiting for approval, an open question in the spec and requirements to review, across two features" width="1440" height="900">
       <img class="shot-dark" src="{{ get_url(path='screenshots/inbox-dark.webp') }}" alt="Needs You: a call waiting for approval, an open question in the spec and requirements to review, across two features" width="1440" height="900">
@@ -97,7 +97,7 @@
 
 <section aria-labelledby="features">
   <div class="wrap">
-    <h2 id="features" class="section-title">Everything around the model, done properly</h2>
+    <h2 id="features" class="section-title">Working with speccoder</h2>
     <div class="cards">
       <article class="card">
         <h3>Evidence decides</h3>
@@ -113,27 +113,27 @@
       </article>
       <article class="card">
         <h3>Spec Kit, OpenSpec and Kiro</h3>
-        <p>Reads your specs as Spec Kit 0.13–1.4, OpenSpec 1.0+ and Kiro or cc-sdd write them, and runs Spec Kit's and OpenSpec's own planning skills, hooks and workflows. Kiro's ticks get evidence. Not sure yet? <em>Explore</em> weighs approaches first, read-only.</p>
+        <p>Read Spec Kit features, OpenSpec changes and Kiro or cc-sdd tasks. Check the <a href="{{ get_url(path='@/docs/integrations.md') }}#planning-format-coverage">tested formats and planning skills</a> for your installation.</p>
       </article>
       <article class="card">
         <h3>Isolated and sandboxed</h3>
-        <p>Work happens on <code>speccoder/&lt;feature&gt;</code> in its own worktree. Commands run in an OS sandbox: no writes outside, no credentials, no daemon sockets, no network unless you allow it. Agents read only the <a href="{{ get_url(path='@/docs/security.md') }}#agent-files">agent files you trusted</a>, as you saw them. Two people's agents never take one story: a run <a href="{{ get_url(path='@/docs/claims.md') }}">claims it</a> on your remote first.</p>
+        <p>Code changes run in a dedicated worktree. The sandbox restricts file access, commands and network use. Review the <a href="{{ get_url(path='@/docs/security.md') }}">sandbox and trust settings</a> for your platform.</p>
       </article>
       <article class="card">
         <h3>Every call governed</h3>
-        <p>Each call is classified before it runs. What the sandbox confines runs without asking and is listed in the evidence; what leaves it is yours to approve, with its facts explained before you decide. An approval covers exactly what you saw and ends with the run; every decision records who made it. Your own <a href="{{ get_url(path='@/docs/hooks.md') }}">gates</a> can stop a tick or a pull request; only exit 0 lets it through. <a href="{{ get_url(path='@/docs/extensions.md') }}">Extensions</a> bring gates, views, skills and MCP servers from a folder you trust by one digest.</p>
+        <p>Review tool requests before execution. An approval covers the displayed operation for the current run. Your <a href="{{ get_url(path='@/docs/hooks.md') }}">gates</a> can stop a task or pull request.</p>
       </article>
       <article class="card">
-        <h3>Durable and replayable</h3>
-        <p>Every model and tool call is journaled. A killed run resumes without repeating finished calls; any recorded run replays offline, without a model.</p>
+        <h3>Feedback between projects</h3>
+        <p>Ask a dependency maintainer for a fix and read the reply in the same thread. For a local Cargo path dependency, <a href="{{ get_url(path='@/docs/feedback.md') }}">check the proposed commit</a> against a frozen consumer test.</p>
       </article>
       <article class="card">
         <h3>Your model, or your agent</h3>
-        <p>Anthropic, OpenAI, Amazon Bedrock or a local OpenAI-compatible server — or let GitHub Copilot, OpenCode, Claude Code, Codex or Gemini CLI make the attempts, every call they make decided by speccoder. A run says what it will likely cost and stops at the cap you set. Your agent asks the projects you depend on for fixes through <code>speccoder mcp</code>, and sees what they answered.</p>
+        <p>Choose Anthropic, OpenAI, Amazon Bedrock or an OpenAI-compatible server. You can also delegate implementation to an external coding agent.</p>
       </article>
       <article class="card">
         <h3>Proof in the pull request</h3>
-        <p>Every tick is signed. <code>speccoder attest verify --branch</code> checks them on any pull request — no model, no network — and posts the <code>speccoder / evidence</code> check with a tour of each task. A pull request opens only when <a href="{{ get_url(path='@/docs/done.md') }}">the definition of done</a> holds, and a <a href="{{ get_url(path='@/docs/forecast.md') }}">merge forecast</a> runs your oracle on the merge with every other open branch before anyone merges.</p>
+        <p>Configure a signer to attach signed evidence to task commits. Reviewers can run <code>speccoder attest verify --branch</code> offline or use the <a href="{{ get_url(path='@/docs/verifier.md') }}">GitHub Action</a>.</p>
       </article>
     </div>
   </div>
@@ -142,7 +142,7 @@
 <section class="band" aria-labelledby="quickstart">
   <div class="wrap split">
     <div>
-      <h2 id="quickstart" class="section-title">From spec to verified branch in minutes</h2>
+      <h2 id="quickstart" class="section-title">Run your first task</h2>
       <p class="section-lead">You need git, a Spec Kit, OpenSpec or Kiro project and a model. No project yet? <code>speccoder new</code> makes one with the tools' own commands, and <code>speccoder sample</code> replays a recorded run without a key.</p>
       <a class="btn btn-primary" href="{{ get_url(path='@/docs/quickstart.md') }}">Read the quickstart</a>
     </div>
@@ -162,8 +162,8 @@ git merge speccoder/001-my-feature</code></pre>
 <section aria-labelledby="honest">
   <div class="wrap">
     <div class="callout">
-      <h2 id="honest">What <code>verified</code> does not mean</h2>
-      <p>It means the acceptance tests derived from your spec went from red to green and no check regressed. It does not mean the change is correct, complete or safe. speccoder makes review cheaper and better informed; it does not replace it. When it cannot demonstrate something — a gap no failing test shows, a task that contradicts its spec — it stops and says so instead of guessing.</p>
+      <h2 id="honest">Reviewing a verified task</h2>
+      <p>A verified task turned its acceptance scenarios green and passed the regression checks. Review the diff and the tests before merging.</p>
     </div>
   </div>
 </section>
@@ -184,7 +184,7 @@ git merge speccoder/001-my-feature</code></pre>
 
 <section class="final-cta">
   <div class="wrap">
-    <h2>Let evidence decide.</h2>
+    <h2>Try speccoder</h2>
     <div class="cta-row center">
       <a class="btn btn-primary" href="{{ get_url(path='@/docs/quickstart.md') }}">Get started</a>
       <a class="btn btn-ghost" href="{{ config.extra.repo }}" rel="noopener">View on GitHub</a>

@@ -1,0 +1,465 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "feedback: one conversation between two local projects",
+  "description": "One bounded snapshot page of an attributed project conversation.",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "description": "Current summary.",
+      "$ref": "#/$defs/ThreadSummary"
+    },
+    "source": {
+      "description": "Reporting project's canonical checkout.",
+      "type": "string"
+    },
+    "target": {
+      "description": "Receiving project's canonical checkout.",
+      "type": "string"
+    },
+    "request": {
+      "description": "Original request at the observed revision.",
+      "$ref": "#/$defs/FeedbackItem"
+    },
+    "status": {
+      "description": "Receiving project's decision.",
+      "$ref": "#/$defs/FeedbackStatus"
+    },
+    "recheck_attached": {
+      "description": "Whether the original consumer report captured a frozen assertion.",
+      "type": "boolean",
+      "default": false
+    },
+    "rechecks": {
+      "description": "Engine-authored results from this consumer for this request incarnation.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RecheckReceipt"
+      },
+      "default": []
+    },
+    "messages": {
+      "description": "At most fifty messages, with parents first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FeedbackMessage"
+      }
+    },
+    "next_cursor": {
+      "description": "Cursor bound to this thread and the captured authors' sequences.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "summary",
+    "source",
+    "target",
+    "request",
+    "status",
+    "recheck_attached",
+    "rechecks",
+    "messages",
+    "next_cursor"
+  ],
+  "$defs": {
+    "ThreadSummary": {
+      "description": "Current state of a local conversation.",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "Engine-issued identifier scoped to the original edge.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "SHA-256 of framed request text.",
+          "type": "string"
+        },
+        "pending_for": {
+          "description": "Participant roles with outstanding questions to answer.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "peer_available": {
+          "description": "Both participants' checkout and state could be read.",
+          "type": "boolean"
+        },
+        "last_observed_at": {
+          "description": "Unix seconds of a successful observation.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "problem": {
+          "description": "Current availability, closure or binding problem.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "revision",
+        "pending_for",
+        "peer_available",
+        "last_observed_at",
+        "problem"
+      ]
+    },
+    "FeedbackItem": {
+      "description": "One open item of an outbox.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "`AP-43`, or `FB-3` for a heading without an id of its own.",
+          "type": "string"
+        },
+        "title": {
+          "description": "The heading's words after the id.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The item's text, up to the next heading.",
+          "type": "string"
+        },
+        "digest": {
+          "description": "Over title and text: a change since a decision shows.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "text",
+        "digest"
+      ]
+    },
+    "FeedbackStatus": {
+      "description": "Where an item stands, as the other project decided it.",
+      "oneOf": [
+        {
+          "description": "The other project has not decided on it.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "not_seen"
+            }
+          },
+          "required": [
+            "state"
+          ]
+        },
+        {
+          "description": "Taken up as a spec (a unit).",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "taken_up"
+            },
+            "unit": {
+              "description": "The unit.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "unit"
+          ]
+        },
+        {
+          "description": "Recorded as a bug task.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "bug"
+            },
+            "task": {
+              "description": "`unit/task`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "task"
+          ]
+        },
+        {
+          "description": "Fixed in a commit of the other project.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "fixed"
+            },
+            "commit": {
+              "description": "The commit.",
+              "type": "string"
+            },
+            "by_agent": {
+              "description": "An agent said so (not a person, not a tick).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "state",
+            "commit",
+            "by_agent"
+          ]
+        },
+        {
+          "description": "Declined, with the reason given.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "declined"
+            },
+            "reason": {
+              "description": "Why.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ]
+        },
+        {
+          "description": "Filed as a GitHub issue.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "filed"
+            },
+            "repo": {
+              "description": "`owner/name`.",
+              "type": "string"
+            },
+            "number": {
+              "description": "Its number.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "issue_state": {
+              "description": "`open`, `closed`, or unknown.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "repo",
+            "number"
+          ]
+        },
+        {
+          "description": "The other project could not be read.",
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "unknown"
+            },
+            "why": {
+              "description": "Why.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "why"
+          ]
+        }
+      ]
+    },
+    "RecheckReceipt": {
+      "description": "Durable engine-authored evidence visible to both participants in a conversation.",
+      "type": "object",
+      "properties": {
+        "input_key": {
+          "description": "Opaque identity of this comparison and its local evidence.",
+          "type": "string"
+        },
+        "source_commit": {
+          "description": "Frozen consumer revision.",
+          "type": "string"
+        },
+        "baseline_commit": {
+          "description": "Original dependency revision.",
+          "type": "string"
+        },
+        "candidate": {
+          "description": "Full commit of the producer's proposed fix.",
+          "type": "string"
+        },
+        "scenario": {
+          "description": "Frozen consumer scenario identifier.",
+          "type": "string"
+        },
+        "assertion": {
+          "description": "Selected consumer test name.",
+          "type": "string"
+        },
+        "verdict": {
+          "description": "Judgement for the selected scenario.",
+          "$ref": "#/$defs/RecheckVerdict"
+        },
+        "reason": {
+          "description": "Bounded diagnostic intended for both participants.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observations": {
+          "description": "Baseline observations followed by candidate observations.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecheckObservation"
+          }
+        }
+      },
+      "required": [
+        "input_key",
+        "source_commit",
+        "baseline_commit",
+        "candidate",
+        "scenario",
+        "assertion",
+        "verdict",
+        "reason",
+        "observations"
+      ]
+    },
+    "RecheckVerdict": {
+      "description": "What the two baseline and two candidate observations establish for this scenario.",
+      "oneOf": [
+        {
+          "description": "Both baseline repetitions failed and both candidate repetitions passed.",
+          "type": "string",
+          "const": "confirmed"
+        },
+        {
+          "description": "Both revisions reproduced the selected assertion failure twice.",
+          "type": "string",
+          "const": "still_failing"
+        },
+        {
+          "description": "Missing, inconsistent or unrelated evidence.",
+          "type": "string",
+          "const": "inconclusive"
+        }
+      ]
+    },
+    "RecheckObservation": {
+      "description": "One execution of the selected assertion in an isolated pair.",
+      "oneOf": [
+        {
+          "description": "The named assertion was collected and passed.",
+          "type": "string",
+          "const": "passed"
+        },
+        {
+          "description": "The named assertion failed at the expected consumer check.",
+          "type": "string",
+          "const": "assertion_failed"
+        },
+        {
+          "description": "The runner could not establish the assertion result.",
+          "type": "string",
+          "const": "inconclusive"
+        }
+      ]
+    },
+    "FeedbackMessage": {
+      "description": "One persisted, attributed contribution to a feedback conversation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Unique receipt within the thread.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Request text that the sender observed.",
+          "type": "string"
+        },
+        "author": {
+          "description": "Participant role: source or target.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Question or answer.",
+          "$ref": "#/$defs/FeedbackMessageKind"
+        },
+        "parent": {
+          "description": "Answered question's receipt.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Masked, display-safe content.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Unix seconds at publication.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sequence": {
+          "description": "Durable, one-based sequence for this author on this thread.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "operation_id": {
+          "description": "Author's retry key.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "author",
+        "kind",
+        "parent",
+        "text",
+        "at",
+        "sequence",
+        "operation_id"
+      ]
+    },
+    "FeedbackMessageKind": {
+      "description": "A question opens a request for input. An answer refers to one question.",
+      "oneOf": [
+        {
+          "description": "Ask the other project for input.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "Answer the other project's question.",
+          "type": "string",
+          "const": "answer"
+        }
+      ]
+    }
+  },
+  "$id": "https://hupe1980.github.io/speccoder/schemas/v2/feedback_thread.json"
+}

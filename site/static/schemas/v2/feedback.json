@@ -91,12 +91,23 @@
         },
         "status": {
           "description": "Its status.",
-          "$ref": "#/$defs/Status"
+          "$ref": "#/$defs/FeedbackStatus"
         },
         "changed": {
           "description": "It changed since the other project decided on it.",
           "type": "boolean",
           "default": false
+        },
+        "thread": {
+          "description": "Conversation and pending participants for locally bound requests.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -108,7 +119,7 @@
         "changed"
       ]
     },
-    "Status": {
+    "FeedbackStatus": {
       "description": "Where an item stands, as the other project decided it.",
       "oneOf": [
         {
@@ -253,6 +264,55 @@
         }
       ]
     },
+    "ThreadSummary": {
+      "description": "Current state of a local conversation.",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "Engine-issued identifier scoped to the original edge.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "SHA-256 of framed request text.",
+          "type": "string"
+        },
+        "pending_for": {
+          "description": "Participant roles with outstanding questions to answer.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "peer_available": {
+          "description": "Both participants' checkout and state could be read.",
+          "type": "boolean"
+        },
+        "last_observed_at": {
+          "description": "Unix seconds of a successful observation.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "problem": {
+          "description": "Current availability, closure or binding problem.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "revision",
+        "pending_for",
+        "peer_available",
+        "last_observed_at",
+        "problem"
+      ]
+    },
     "Request": {
       "description": "What another project asks of this one.",
       "type": "object",
@@ -283,12 +343,23 @@
         },
         "status": {
           "description": "What this project decided, if anything.",
-          "$ref": "#/$defs/Status"
+          "$ref": "#/$defs/FeedbackStatus"
         },
         "changed": {
           "description": "It changed since this project decided.",
           "type": "boolean",
           "default": false
+        },
+        "thread": {
+          "description": "Conversation and pending participants for locally bound requests.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

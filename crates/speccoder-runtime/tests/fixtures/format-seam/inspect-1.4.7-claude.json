@@ -1,0 +1,194 @@
+{
+  "schema_version": 2,
+  "command": "inspect",
+  "status": "ok",
+  "exit_code": 0,
+  "message": "1 feature, 001-sample selected: 4 tasks, 1 done, 3 open; 0 errors, 1 warnings",
+  "payload": "inspect",
+  "data": {
+    "root": "<repo>/crates/speccoder-speckit/tests/fixtures/compat/1.4.7-claude",
+    "speckit": {
+      "version": "1.4.7",
+      "integration": "claude",
+      "script": "sh",
+      "feature_numbering": "sequential",
+      "current_feature": "specs/001-sample"
+    },
+    "constitution": "unfilled",
+    "features": [
+      {
+        "dir": "specs/001-sample",
+        "name": "001-sample",
+        "prefix": "001"
+      }
+    ],
+    "selection": {
+      "reason": "recorded",
+      "feature": "001-sample"
+    },
+    "feature": {
+      "feature": {
+        "dir": "specs/001-sample",
+        "name": "001-sample",
+        "prefix": "001"
+      },
+      "artifacts": {
+        "spec": true,
+        "plan": true,
+        "tasks": true,
+        "research": false,
+        "data_model": false,
+        "contracts": false,
+        "quickstart": false,
+        "checklists": false
+      },
+      "tasks": {
+        "path": "specs/001-sample/tasks.md",
+        "phases": [
+          {
+            "title": "Phase 1",
+            "line": 3,
+            "section_hash": "8631899cc851263d75be11c005a94ae1887801d9fcb97234f10e6b32bc4aeef2"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "T001",
+            "done": true,
+            "parallel": false,
+            "story": "US1",
+            "title": "Record input",
+            "depends_on": [],
+            "phase": "Phase 1",
+            "subsection": null,
+            "line": 5,
+            "byte_range": [
+              21,
+              51
+            ],
+            "line_hash": "d6b46421b72ecec95cb77bf90170c7316f6a804762b3cff2147ad5b32add767e"
+          },
+          {
+            "id": "T002",
+            "done": false,
+            "parallel": false,
+            "story": "US1",
+            "title": "Parse greeting",
+            "depends_on": [],
+            "phase": "Phase 1",
+            "subsection": null,
+            "line": 6,
+            "byte_range": [
+              51,
+              83
+            ],
+            "line_hash": "b7c84e41d963efa73c79c02384bf563ab8f854ced601d14db0bcaf6a18556818"
+          },
+          {
+            "id": "T003",
+            "done": false,
+            "parallel": false,
+            "story": "US1",
+            "title": "Format greeting",
+            "depends_on": [],
+            "phase": "Phase 1",
+            "subsection": null,
+            "line": 7,
+            "byte_range": [
+              83,
+              116
+            ],
+            "line_hash": "bf6f87e0f42bac41e01a7609591151e6f87d03477f4b633288047bff871d7209"
+          },
+          {
+            "id": "T004",
+            "done": false,
+            "parallel": false,
+            "story": "US1",
+            "title": "Check greeting",
+            "depends_on": [],
+            "phase": "Phase 1",
+            "subsection": null,
+            "line": 8,
+            "byte_range": [
+              116,
+              148
+            ],
+            "line_hash": "ecff1e3cea84d581e57a233b0d973e076bb81945e52c7a009fc91742f122ac9f"
+          }
+        ],
+        "totals": {
+          "total": 4,
+          "done": 1,
+          "open": 3
+        },
+        "dependency_mode": "structural"
+      },
+      "schedule": {
+        "tasks": [
+          {
+            "id": "T001",
+            "state": "done",
+            "depends_on": [],
+            "blocked_by": []
+          },
+          {
+            "id": "T002",
+            "state": "ready",
+            "depends_on": [
+              {
+                "id": "T001",
+                "kind": "structural",
+                "missing": false
+              }
+            ],
+            "blocked_by": []
+          },
+          {
+            "id": "T003",
+            "state": "blocked",
+            "depends_on": [
+              {
+                "id": "T002",
+                "kind": "structural",
+                "missing": false
+              }
+            ],
+            "blocked_by": [
+              "T002"
+            ]
+          },
+          {
+            "id": "T004",
+            "state": "blocked",
+            "depends_on": [
+              {
+                "id": "T003",
+                "kind": "structural",
+                "missing": false
+              }
+            ],
+            "blocked_by": [
+              "T003"
+            ]
+          }
+        ],
+        "totals": {
+          "done": 1,
+          "ready": 1,
+          "blocked": 2
+        }
+      }
+    },
+    "diagnostics": [
+      {
+        "severity": "warning",
+        "code": "discover.constitution-unfilled",
+        "path": ".specify/memory/constitution.md",
+        "line": null,
+        "message": "the constitution is still the Spec Kit template",
+        "hint": "speccoder spec constitution fills it in"
+      }
+    ]
+  }
+}

@@ -4162,6 +4162,34 @@
           ]
         },
         {
+          "description": "Compare a consumer's frozen assertion against an upstream fix.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "feedback_recheck"
+            },
+            "handle": {
+              "description": "Handle issued by the reporting consumer.",
+              "type": "string"
+            },
+            "input_key": {
+              "description": "Input identity from a current consumer preview.",
+              "type": "string"
+            },
+            "retry": {
+              "description": "Explicitly reclaim an interrupted comparison.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "input_key",
+            "retry"
+          ]
+        },
+        {
           "description": "Decline a promotion offer: it returns only when a signal that did\nnot hold now holds.",
           "type": "object",
           "properties": {

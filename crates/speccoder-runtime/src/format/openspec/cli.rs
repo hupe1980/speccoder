@@ -28,6 +28,16 @@ pub fn run(
     cwd: &Path,
     args: &[&str],
 ) -> Result<String, String> {
+    output(runner, program, cwd, args).map(|(_, text)| text)
+}
+
+// Archive responses may contain useful refusal details on a nonzero exit.
+fn output(
+    runner: &dyn CommandRunner,
+    program: &Path,
+    cwd: &Path,
+    args: &[&str],
+) -> Result<(Option<i32>, String), String> {
     let mut env = scrubbed_env(std::env::vars());
     for (k, v) in super::RULES.env {
         env.retain(|(name, _)| name != k);
@@ -48,7 +58,13 @@ pub fn run(
     if out.timed_out {
         return Err("timed out after 60 s".to_owned());
     }
-    Ok(String::from_utf8_lossy(&out.stdout.kept).into_owned())
+    if out.stdout.truncated() {
+        return Err("OpenSpec output exceeded 4 MiB".to_owned());
+    }
+    Ok((
+        out.exit_code,
+        String::from_utf8_lossy(&out.stdout.kept).into_owned(),
+    ))
 }
 
 /// The first JSON object in `text` (OpenSpec may print a notice first).
@@ -77,14 +93,14 @@ pub fn crosscheck_with(
         return vec![crosscheck::skipped("`openspec` is not on PATH")];
     };
     let root = Path::new(&snapshot.root);
-    match run(runner, &program, root, &["--version"]) {
-        Ok(v)
+    match output(runner, &program, root, &["--version"]) {
+        Ok((Some(0), v))
             if v.trim()
                 .split('.')
                 .next()
                 .and_then(|m| m.trim().parse::<u32>().ok())
                 .is_some_and(|m| m >= 1) => {}
-        Ok(v) => {
+        Ok((_, v)) => {
             return vec![crosscheck::skipped(&format!(
                 "`openspec --version` said `{}`; 1.0 or newer is needed",
                 v.trim()
@@ -93,29 +109,47 @@ pub fn crosscheck_with(
         Err(e) => return vec![crosscheck::skipped(&format!("`openspec --version`: {e}"))],
     }
     let id = f.feature.name.as_str();
-    let validate = run(
-        runner,
-        &program,
-        root,
-        &["validate", id, "--strict", "--json"],
-    )
-    .ok()
-    .and_then(|t| json(&t));
-    let apply = run(
-        runner,
-        &program,
-        root,
+    let mut diagnostics = Vec::new();
+    let mut reference = |name: &str, args: &[&str]| {
+        let error = |why: String| {
+            Diagnostic::new(
+                speccoder_core::snapshot::Severity::Error,
+                "crosscheck_error",
+                format!("openspec {name}: {why}"),
+            )
+            .at(&f.feature.dir)
+        };
+        match output(runner, &program, root, args) {
+            Ok((code, text)) => {
+                if code != Some(0) {
+                    let why = code.map_or_else(
+                        || "terminated without an exit code".to_owned(),
+                        |c| format!("exited with status {c}"),
+                    );
+                    diagnostics.push(error(why));
+                }
+                let value = json(&text);
+                if value.is_none() {
+                    diagnostics.push(error("returned no valid JSON".to_owned()));
+                }
+                value
+            }
+            Err(reason) => {
+                diagnostics.push(error(reason));
+                None
+            }
+        }
+    };
+    let validate = reference("validate", &["validate", id, "--strict", "--json"]);
+    let apply = reference(
+        "instructions apply",
         &["instructions", "apply", "--change", id, "--json"],
-    )
-    .ok()
-    .and_then(|t| json(&t));
-    if validate.is_none() && apply.is_none() {
-        return vec![crosscheck::skipped("OpenSpec printed no JSON")];
-    }
-    crosscheck::compare(
+    );
+    diagnostics.extend(crosscheck::compare(
         &f.feature.dir,
         f.tasks.as_ref(),
         validate.as_ref(),
         apply.as_ref(),
-    )
+    ));
+    diagnostics
 }

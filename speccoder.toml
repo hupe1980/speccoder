@@ -1,5 +1,16 @@
-# speccoder's own checks: `speccoder verify` runs them, and so does every
-# task speccoder implements on itself.
+# Local dependency feedback and verification settings.
+
+[upstream.agentplane]
+path = "../agentplane"
+outbox = "concepts/FEEDBACK_AGENTPLANE.md"
+
+[upstream.procage]
+path = "../procage"
+outbox = "concepts/FEEDBACK_PROCAGE.md"
+
+[upstream.threatspec]
+path = "../spec-kit-threatspec"
+outbox = "concepts/FEEDBACK_THREATSPEC.md"
 
 [checks.test]
 argv = ["cargo", "nextest", "run", "--workspace", "--all-features", "--profile", "speccoder"]
@@ -19,16 +30,13 @@ timeout_secs = 900
 argv = ["cargo", "deny", "check"]
 tier = "full"
 
-# The model speccoder calls. The API key comes only from the environment
-# (OPENAI_API_KEY); speccoder never reads key files. With a gitignored .env:
-#   set -a; . ./.env; set +a
+# The OpenAI provider reads OPENAI_API_KEY from the environment.
 [model]
 provider = "openai"
 model = "gpt-5.4-mini"
 max_output_tokens = 4096
 cache_ttl = "5m"
 
-# speccoder holds itself to its definition of done (`speccoder done`, `just done`).
 [done]
 docs = ["README.md", "crates/*/README.md", "site/content/**/*.md"]
 
@@ -50,7 +58,7 @@ sources = ["crates/speccoder-web/ui/src/components/ExplainSheet.svelte"]
 
 [screenshots.feedback]
 shot = "site/static/screenshots/feedback-*.webp"
-sources = ["crates/speccoder-web/ui/src/components/Feedback.svelte"]
+sources = ["crates/speccoder-web/ui/src/components/Feedback.svelte", "crates/speccoder-web/ui/src/components/FeedbackThread.svelte", "crates/speccoder-web/ui/src/components/ConsumerRecheck.svelte"]
 
 [screenshots.inbox]
 shot = "site/static/screenshots/inbox-*.webp"

@@ -22,7 +22,7 @@ export type {
   Upstream,
   Tracked,
   Request as FeedbackRequest,
-  Status as FeedbackStatus,
+  FeedbackStatus,
   ProjectsReport,
   ProjectSummary,
   ProjectState,

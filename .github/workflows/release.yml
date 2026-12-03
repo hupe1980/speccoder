@@ -1,27 +1,9 @@
 name: Release
 
-# Cuts a release from a tag `v<version>` (made after `just bump <version>`
-# on main). Builds three speccoder archives without secrets, attests their
-# build provenance, publishes the GitHub Release with the CHANGELOG notes, then —
-# for a release, not a pre-release (`-` in the version) — publishes the
-# crates and updates the Homebrew tap, and installs the result on clean
-# runners.
-#
-# Owner setup (once, before the first real tag):
-# - the tap hupe1980/homebrew-tap (the formula goes to Formula/speccoder.rb
-#   beside its casks), and a GitHub App installed on that repository only,
-#   with repository permission contents: read and write;
-# - GitHub environment `release`, deployment rule: tags `v*`, holding
-#   HOMEBREW_APP_ID and HOMEBREW_APP_PRIVATE_KEY (the App's ID and a private
-#   key) and CARGO_REGISTRY_TOKEN: a crates.io API token with the scopes
-#   publish-new and publish-update, limited to the crates `speccoder` and
-#   `speccoder-*` (publish-new: of the six crates only `speccoder` exists
-#   before the first release), with an expiry.
-#
-# Trusted publishing can only be set up for crates that already exist; after
-# the first release it can replace the token.
-#
-# Third-party actions are pinned by commit: this workflow holds write tokens.
+# Tag a release on main after running `just bump <version>`.
+# Stable tags publish archives, seven crates and the Homebrew formula.
+# The release environment supplies CARGO_REGISTRY_TOKEN, HOMEBREW_APP_ID
+# and HOMEBREW_APP_PRIVATE_KEY. The GitHub App needs write access to the tap.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]

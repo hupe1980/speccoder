@@ -1,0 +1,61 @@
+{
+  "changeDir": "./openspec/changes/add-farewell-and-locale",
+  "changeName": "add-farewell-and-locale",
+  "contextFiles": {
+    "design": [
+      "./openspec/changes/add-farewell-and-locale/design.md"
+    ],
+    "proposal": [
+      "./openspec/changes/add-farewell-and-locale/proposal.md"
+    ],
+    "specs": [
+      "./openspec/changes/add-farewell-and-locale/specs/greeting/spec.md"
+    ],
+    "tasks": [
+      "./openspec/changes/add-farewell-and-locale/tasks.md"
+    ]
+  },
+  "instruction": "Read context files, work through pending tasks, mark complete as you go.\nPause if you hit blockers or need clarification.",
+  "progress": {
+    "complete": 1,
+    "remaining": 3,
+    "total": 4
+  },
+  "root": {
+    "path": ".",
+    "source": "nearest"
+  },
+  "schemaName": "spec-driven",
+  "state": "ready",
+  "taskTrackingConfigured": true,
+  "tasks": [
+    {
+      "description": "1.1 Read `GREET_DEFAULT` and verify the \"Configured default\" test passes",
+      "done": true,
+      "id": "1",
+      "line": 5,
+      "sourcePath": "./openspec/changes/add-farewell-and-locale/tasks.md"
+    },
+    {
+      "description": "1.2 Treat an empty `GREET_DEFAULT` as unset and verify with a unit test",
+      "done": false,
+      "id": "2",
+      "line": 6,
+      "sourcePath": "./openspec/changes/add-farewell-and-locale/tasks.md"
+    },
+    {
+      "description": "2.1 Add the `--bye` flag and verify the \"Farewell with name\" test passes",
+      "done": false,
+      "id": "3",
+      "line": 10,
+      "sourcePath": "./openspec/changes/add-farewell-and-locale/tasks.md"
+    },
+    {
+      "description": "2.2 Document `--bye` in README.md and verify the example runs as written",
+      "done": false,
+      "id": "4",
+      "line": 11,
+      "sourcePath": "./openspec/changes/add-farewell-and-locale/tasks.md"
+    }
+  ]
+}

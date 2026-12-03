@@ -61,6 +61,10 @@ speccoder run --feature empty-title       # after `speccoder bug confirm …`: t
 
 A spec with only `bugfix.md` (before Kiro wrote its design and tasks) runs the same way. In the app, the board shows a bugfix spec as one bug card: its stage, where it stands, the one next step (run it, confirm the reproductions) and its tasks as a checklist that ticks with the verified fix; `report` prints the same as its `Bug` line. `speccoder bug "…"` in a Kiro project asks you to write the bugfix spec in Kiro.
 
+## Tested layouts
+
+Three synthetic projects exercise different parts of this adapter. Issue triage covers EARS criteria and optional tasks, photo albums covers cc-sdd dependencies and parallel subtasks, and the bugfix fixture covers current, expected and unchanged behavior. Kiro or cc-sdd authors the spec. [Reviewed fixture and capability table](@/docs/integrations.md#planning-format-coverage)
+
 ## Limits
 
 Kiro's own "Run all tasks" builds its waves while it runs and writes none of them to `tasks.md`, so a list Kiro wrote runs in number order; only cc-sdd's `(P)` marks tasks to run side by side. Global steering (`~/.kiro/steering/`) is not read: it is not in the repository, so a tick's context could not be checked again. Specs are written in Kiro or with cc-sdd; `speccoder spec` hosts no Kiro skills.

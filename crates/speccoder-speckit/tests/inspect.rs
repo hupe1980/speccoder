@@ -348,7 +348,7 @@ fn feature_without_tasks_suggests_the_tasks_step() {
     let s = inspect_unchanged(&fixture("no-tasks"), None);
     let d = find(&s, "tasks.missing");
     assert_eq!(d.severity, Severity::Warning);
-    assert!(d.hint.as_deref().unwrap().contains("/speckit-tasks"));
+    assert!(d.hint.as_deref().unwrap().contains("speccoder spec tasks"));
     assert!(s.feature.unwrap().tasks.is_none());
 }
 

@@ -160,10 +160,17 @@ fn a_skill_linked_to_its_shared_copy_is_hosted_and_any_other_link_refused() {
     let outside = tempfile::tempdir().unwrap();
     fs::write(
         outside.path().join("SKILL.md"),
-        "---\nname: elsewhere\ndescription: From outside.\n---\nbody\n",
+        "---\nname: outside-canary\ndescription: Private description.\n---\nbody\n",
     )
     .unwrap();
     symlink(outside.path(), p.join(".claude/skills/elsewhere")).unwrap();
+    let linked_file = p.join(".agents/skills/linked-file");
+    fs::create_dir(&linked_file).unwrap();
+    symlink(
+        outside.path().join("SKILL.md"),
+        linked_file.join("SKILL.md"),
+    )
+    .unwrap();
     git(p, &["add", "-A"]);
     git(p, &["commit", "-q", "-m", "skills"]);
     let state = tempfile::tempdir().unwrap();
@@ -172,6 +179,18 @@ fn a_skill_linked_to_its_shared_copy_is_hosted_and_any_other_link_refused() {
     let Some(CommandData::Skills(k)) = res.data() else {
         panic!("{}", res.message())
     };
+    assert_eq!(
+        k.skills
+            .iter()
+            .filter(|s| s.name == "openspec-propose")
+            .count(),
+        1
+    );
+    assert!(
+        k.skills
+            .iter()
+            .all(|s| s.name != "outside-canary" && !s.description.contains("Private description"))
+    );
     let state_of = |n: &str| {
         k.skills
             .iter()
@@ -182,7 +201,113 @@ fn a_skill_linked_to_its_shared_copy_is_hosted_and_any_other_link_refused() {
         state_of("openspec-propose"),
         Some((false, ".agents/skills/openspec-propose/SKILL.md".to_owned()))
     );
-    assert_eq!(state_of("elsewhere").map(|s| s.0), Some(true));
+    let f = FakeProvider::new();
+    for name in ["elsewhere", "linked-file"] {
+        assert_eq!(state_of(name).map(|s| s.0), Some(true));
+        let res = run_with(
+            p,
+            name,
+            "",
+            state.path(),
+            f.clone(),
+            None,
+            &RunOptions::default(),
+        );
+        assert_eq!(res.status(), CommandStatus::UsageError);
+        assert!(res.message().contains("regular project skill"));
+    }
+    assert!(f.asked().is_empty());
+}
+
+#[test]
+fn codex_only_planning_skill_uses_the_same_content_trust() {
+    let r = repo();
+    let p = r.path();
+    fs::remove_dir_all(p.join(".claude/skills")).unwrap();
+    let empty = list_in(p, None);
+    assert!(
+        empty
+            .message()
+            .contains("specify integration install codex")
+    );
+    assert!(
+        empty
+            .message()
+            .contains("specify integration install claude")
+    );
+    let skill = p.join(".agents/skills/speckit-specify");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        SKILL.replace("demo-specify", "speckit-specify"),
+    )
+    .unwrap();
+    let helper = skill.join("guide.md");
+    fs::write(&helper, "first").unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let listed = |state: Option<&Path>| {
+        let res = list_in(p, state);
+        let Some(CommandData::Skills(k)) = res.data() else {
+            panic!("{res:?}")
+        };
+        assert_eq!(k.skills.len(), 1);
+        assert_eq!(k.skills[0].path, ".agents/skills/speckit-specify/SKILL.md");
+        k.skills[0].refused.clone()
+    };
+    assert!(listed(None).is_some());
+    assert!(listed(Some(state.path())).is_some());
+    let _ = speccoder_runtime::agent_files::trust_all(p, state.path(), "t", "terminal");
+    assert_eq!(listed(Some(state.path())), None);
+    let f = FakeProvider::new();
+    f.will_structure(done());
+    let res = run_with(
+        p,
+        "specify",
+        "login",
+        state.path(),
+        f.clone(),
+        None,
+        &RunOptions::default(),
+    );
+    assert_eq!(res.status(), CommandStatus::Ok, "{}", res.message());
+    assert_eq!(f.asked().len(), 1);
+    fs::write(helper, "second").unwrap();
+    assert!(listed(Some(state.path())).is_some());
+}
+
+#[test]
+fn nested_project_skills_are_trusted_under_their_own_paths() {
+    let r = repo();
+    let state = tempfile::tempdir().unwrap();
+    let _ = speccoder_runtime::agent_files::trust_all(r.path(), state.path(), "t", "terminal");
+    let nested = r.path().join("nested");
+    fs::create_dir_all(nested.join(".specify")).unwrap();
+    let skill = nested.join(".claude/skills/demo-specify");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        SKILL.replace("Write a feature", "Rewrite a feature"),
+    )
+    .unwrap();
+    let refused = || {
+        let listing = list_in(&nested, Some(state.path()));
+        let Some(CommandData::Skills(k)) = listing.data() else {
+            panic!("{listing:?}")
+        };
+        assert_eq!(k.skills.len(), 1);
+        k.skills[0].refused.is_some()
+    };
+    assert!(
+        speccoder_runtime::agent_files::blocking(
+            r.path(),
+            state.path(),
+            Some(speccoder_core::agent_files::Reader::Claude)
+        )
+        .is_empty()
+    );
+    assert!(refused());
+    let _ = speccoder_runtime::agent_files::trust_all(r.path(), state.path(), "t", "terminal");
+    assert!(!refused());
 }
 
 #[test]

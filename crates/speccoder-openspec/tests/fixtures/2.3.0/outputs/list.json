@@ -1,0 +1,14 @@
+{
+  "changes": [
+    {
+      "completedTasks": 1,
+      "name": "add-farewell-and-locale",
+      "status": "in-progress",
+      "totalTasks": 4
+    }
+  ],
+  "root": {
+    "path": ".",
+    "source": "nearest"
+  }
+}

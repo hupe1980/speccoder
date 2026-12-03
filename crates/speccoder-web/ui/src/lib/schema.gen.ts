@@ -100,7 +100,7 @@ export interface ActionId {
  * kind arrives with its `Runnable` variant (the *adding a kind* contract
  * of `speccoder_runtime::actions::perform`).
  */
-export type ActionKind = "skill" | "run_task" | "run_feature" | "converge" | "commit" | "approve" | "reject" | "accept" | "skip" | "nudge" | "done" | "hint" | "rule" | "review" | "issue_comment" | "quick_change" | "hook_trust" | "extension_trust" | "view_run" | "hook_test" | "keep_set_aside" | "drop_set_aside" | "fix_setup" | "feature" | "pull_request" | "bug_fix" | "bug_confirm" | "bug_run" | "bug_keep" | "allow_always" | "widen_policy" | "decide_batch" | "oracle_tests" | "approve_and_run" | "comment" | "comments_send" | "revision_undo" | "code_nudge" | "acceptance_at" | "rule_scenario" | "check_story" | "claim" | "accept_untestable" | "preset_add" | "plan_through" | "new_project" | "undo_new_project" | "clone_repository" | "open_sample" | "sample_checks" | "decline_promotion" | "explore" | "explore_choose" | "command";
+export type ActionKind = "skill" | "run_task" | "run_feature" | "converge" | "commit" | "approve" | "reject" | "accept" | "skip" | "nudge" | "done" | "hint" | "rule" | "review" | "issue_comment" | "quick_change" | "hook_trust" | "extension_trust" | "view_run" | "hook_test" | "keep_set_aside" | "drop_set_aside" | "fix_setup" | "feature" | "pull_request" | "bug_fix" | "bug_confirm" | "bug_run" | "bug_keep" | "allow_always" | "widen_policy" | "decide_batch" | "oracle_tests" | "approve_and_run" | "comment" | "comments_send" | "revision_undo" | "code_nudge" | "acceptance_at" | "rule_scenario" | "check_story" | "claim" | "accept_untestable" | "preset_add" | "plan_through" | "new_project" | "undo_new_project" | "clone_repository" | "open_sample" | "sample_checks" | "feedback_recheck" | "decline_promotion" | "explore" | "explore_choose" | "command";
 
 /**
  * Result of `speccoder actions`: what a person can do now in the
@@ -1071,7 +1071,7 @@ export interface CollectionRule {
 }
 
 /** Command-specific payload of a result. */
-export type CommandData = ProjectSnapshot | VerifyReport | WorktreeReport | ProposeReport | ReplayReport | RunReport | EvalReport | FeatureReport | ConvergeReport | StatusReport | ApprovalsReport | ControlReport | CostReport | PrReport | BenchReport | InitReport | SkillsReport | SkillRunReport | ChecklistStatus[] | ArchiveReport | InPlaceReport | AttestReport | ExplainReport | SchemaReport | DoctorReport | FeaturesReport | UiReport | ConfigReport | IssuesReport | InboxReport | HooksReport | Thread | Explanation | ProjectsReport | FeedbackReport | TrustReport | DoneReport | ForecastReport | ClaimsReport | EditorsReport | Opened | ExtensionsReport | ViewsReport | ShapeReport | AskReport | AskConversations | AskThread | ReviewReport | AuthReport | BranchReport | EvidenceTour | ActionsReport | BugReport | PolicyCoverage | CommentsView | PresetReport | NewProjectReport | SampleReport | SimilarReport | RungSuggestion | PlanningChainReport | ExplorePayload;
+export type CommandData = ProjectSnapshot | VerifyReport | WorktreeReport | ProposeReport | ReplayReport | RunReport | EvalReport | FeatureReport | ConvergeReport | StatusReport | ApprovalsReport | ControlReport | CostReport | PrReport | BenchReport | InitReport | SkillsReport | SkillRunReport | ChecklistStatus[] | ArchiveReport | InPlaceReport | AttestReport | ExplainReport | SchemaReport | DoctorReport | FeaturesReport | UiReport | ConfigReport | IssuesReport | InboxReport | HooksReport | Thread | Explanation | ProjectsReport | FeedbackReport | FeedbackThread | RecheckView | TrustReport | DoneReport | ForecastReport | ClaimsReport | EditorsReport | Opened | ExtensionsReport | ViewsReport | ShapeReport | AskReport | AskConversations | AskThread | ReviewReport | AuthReport | BranchReport | EvidenceTour | ActionsReport | BugReport | PolicyCoverage | CommentsView | PresetReport | NewProjectReport | SampleReport | SimilarReport | RungSuggestion | PlanningChainReport | ExplorePayload;
 
 /**
  * The envelope as it is serialised — the schema of [`CommandResult`]
@@ -2875,6 +2875,43 @@ export interface FeaturesReport {
   features: FeatureEntry[];
 }
 
+/** One open item of an outbox. */
+export interface FeedbackItem {
+  /** `AP-43`, or `FB-3` for a heading without an id of its own. */
+  id: string;
+  /** The heading's words after the id. */
+  title: string;
+  /** The item's text, up to the next heading. */
+  text: string;
+  /** Over title and text: a change since a decision shows. */
+  digest: string;
+}
+
+/** One persisted, attributed contribution to a feedback conversation. */
+export interface FeedbackMessage {
+  /** Unique receipt within the thread. */
+  id: string;
+  /** Request text that the sender observed. */
+  revision: string;
+  /** Participant role: source or target. */
+  author: string;
+  /** Question or answer. */
+  kind: FeedbackMessageKind;
+  /** Answered question's receipt. */
+  parent: string | null;
+  /** Masked, display-safe content. */
+  text: string;
+  /** Unix seconds at publication. */
+  at: number;
+  /** Durable, one-based sequence for this author on this thread. */
+  sequence: number;
+  /** Author's retry key. */
+  operation_id: string;
+}
+
+/** A question opens a request for input. An answer refers to one question. */
+export type FeedbackMessageKind = "question" | "answer";
+
 /**
  * `speccoder feedback`: what this project asks of others, and what others
  * ask of it.
@@ -2884,6 +2921,77 @@ export interface FeedbackReport {
   upstreams: Upstream[];
   /** Open items other recent projects ask of this one. */
   requests: Request[];
+}
+
+/** Where an item stands, as the other project decided it. */
+export type FeedbackStatus =
+  /** The other project has not decided on it. */
+  | {
+    state: "not_seen";
+  }
+  /** Taken up as a spec (a unit). */
+  | {
+    state: "taken_up";
+    /** The unit. */
+    unit: string;
+  }
+  /** Recorded as a bug task. */
+  | {
+    state: "bug";
+    /** `unit/task`. */
+    task: string;
+  }
+  /** Fixed in a commit of the other project. */
+  | {
+    state: "fixed";
+    /** The commit. */
+    commit: string;
+    /** An agent said so (not a person, not a tick). */
+    by_agent: boolean;
+  }
+  /** Declined, with the reason given. */
+  | {
+    state: "declined";
+    /** Why. */
+    reason: string;
+  }
+  /** Filed as a GitHub issue. */
+  | {
+    state: "filed";
+    /** `owner/name`. */
+    repo: string;
+    /** Its number. */
+    number: number;
+    /** `open`, `closed`, or unknown. */
+    issue_state?: string | null;
+  }
+  /** The other project could not be read. */
+  | {
+    state: "unknown";
+    /** Why. */
+    why: string;
+  };
+
+/** One bounded snapshot page of an attributed project conversation. */
+export interface FeedbackThread {
+  /** Current summary. */
+  summary: ThreadSummary;
+  /** Reporting project's canonical checkout. */
+  source: string;
+  /** Receiving project's canonical checkout. */
+  target: string;
+  /** Original request at the observed revision. */
+  request: FeedbackItem;
+  /** Receiving project's decision. */
+  status: FeedbackStatus;
+  /** Whether the original consumer report captured a frozen assertion. */
+  recheck_attached: boolean;
+  /** Engine-authored results from this consumer for this request incarnation. */
+  rechecks: RecheckReceipt[];
+  /** At most fifty messages, with parents first. */
+  messages: FeedbackMessage[];
+  /** Cursor bound to this thread and the captured authors' sequences. */
+  next_cursor: string | null;
 }
 
 /** What became of the fetch before the forecast. */
@@ -4842,6 +4950,69 @@ export interface ReasonCount {
   text: string;
 }
 
+/** One execution of the selected assertion in an isolated pair. */
+export type RecheckObservation = "passed" | "assertion_failed" | "inconclusive";
+
+/** Durable engine-authored evidence visible to both participants in a conversation. */
+export interface RecheckReceipt {
+  /** Opaque identity of this comparison and its local evidence. */
+  input_key: string;
+  /** Frozen consumer revision. */
+  source_commit: string;
+  /** Original dependency revision. */
+  baseline_commit: string;
+  /** Full commit of the producer's proposed fix. */
+  candidate: string;
+  /** Frozen consumer scenario identifier. */
+  scenario: string;
+  /** Selected consumer test name. */
+  assertion: string;
+  /** Judgement for the selected scenario. */
+  verdict: RecheckVerdict;
+  /** Bounded diagnostic intended for both participants. */
+  reason: string | null;
+  /** Baseline observations followed by candidate observations. */
+  observations: RecheckObservation[];
+}
+
+/** Execution state of this input identity. */
+export type RecheckState = "ready" | "running" | "interrupted" | "completed";
+
+/** What the two baseline and two candidate observations establish for this scenario. */
+export type RecheckVerdict = "confirmed" | "still_failing" | "inconclusive";
+
+/** Consumer-local preview of the selected inputs, limits, and current result. */
+export interface RecheckView {
+  /** Identity that an explicit run must echo. */
+  input_key: string;
+  /** Feature containing the originating assertion. */
+  unit: string;
+  /** Task to take through normal verification after adoption. */
+  task: string;
+  /** Captured consumer commit. */
+  source_commit: string;
+  /** Captured dependency commit. */
+  baseline_commit: string;
+  /** Proposed dependency commit. */
+  candidate: string;
+  /** Frozen consumer scenario identifier. */
+  scenario: string;
+  /** Fully qualified name of the selected test. */
+  assertion: string;
+  /** Maximum duration of the entire comparison. */
+  max_seconds: number;
+  /** Maximum number of test executions. */
+  max_runs: number;
+  /** Full observed dependency commit on the live consumer checkout. */
+  adoption: string | null;
+  /** Consumer-local directory with bounded, redacted check output when available. */
+  evidence_dir: string | null;
+  /** Current ownership and completion state. */
+  state: RecheckState;
+  /** Completed result, when available. */
+  receipt: RecheckReceipt | null;
+}
+
 /**
  * What a red run of acceptance tests showed.
  *
@@ -5053,9 +5224,11 @@ export interface Request {
   /** Over title and text: a change since a decision shows. */
   digest: string;
   /** What this project decided, if anything. */
-  status: Status;
+  status: FeedbackStatus;
   /** It changed since this project decided. */
   changed: boolean;
+  /** Conversation and pending participants for locally bound requests. */
+  thread?: ThreadSummary | null;
 }
 
 /** One cited requirement, as the tick saw it and as the spec has it now. */
@@ -5979,6 +6152,16 @@ export type Runnable =
   | {
     kind: "sample_checks";
   }
+  /** Compare a consumer's frozen assertion against an upstream fix. */
+  | {
+    kind: "feedback_recheck";
+    /** Handle issued by the reporting consumer. */
+    handle: string;
+    /** Input identity from a current consumer preview. */
+    input_key: string;
+    /** Explicitly reclaim an interrupted comparison. */
+    retry: boolean;
+  }
   /**
    * Decline a promotion offer: it returns only when a signal that did
    * not hold now holds.
@@ -6539,55 +6722,6 @@ export interface StatementsShown {
   satisfied: string[];
 }
 
-/** Where an item stands, as the other project decided it. */
-export type Status =
-  /** The other project has not decided on it. */
-  | {
-    state: "not_seen";
-  }
-  /** Taken up as a spec (a unit). */
-  | {
-    state: "taken_up";
-    /** The unit. */
-    unit: string;
-  }
-  /** Recorded as a bug task. */
-  | {
-    state: "bug";
-    /** `unit/task`. */
-    task: string;
-  }
-  /** Fixed in a commit of the other project. */
-  | {
-    state: "fixed";
-    /** The commit. */
-    commit: string;
-    /** An agent said so (not a person, not a tick). */
-    by_agent: boolean;
-  }
-  /** Declined, with the reason given. */
-  | {
-    state: "declined";
-    /** Why. */
-    reason: string;
-  }
-  /** Filed as a GitHub issue. */
-  | {
-    state: "filed";
-    /** `owner/name`. */
-    repo: string;
-    /** Its number. */
-    number: number;
-    /** `open`, `closed`, or unknown. */
-    issue_state?: string | null;
-  }
-  /** The other project could not be read. */
-  | {
-    state: "unknown";
-    /** Why. */
-    why: string;
-  };
-
 /** Result of `speccoder report`: what the branch's history shows. */
 export interface StatusReport {
   /** Feature directory name. */
@@ -6992,6 +7126,22 @@ export interface Thread {
   more: number;
 }
 
+/** Current state of a local conversation. */
+export interface ThreadSummary {
+  /** Engine-issued identifier scoped to the original edge. */
+  handle: string;
+  /** SHA-256 of framed request text. */
+  revision: string;
+  /** Participant roles with outstanding questions to answer. */
+  pending_for: string[];
+  /** Both participants' checkout and state could be read. */
+  peer_available: boolean;
+  /** Unix seconds of a successful observation. */
+  last_observed_at: number | null;
+  /** Current availability, closure or binding problem. */
+  problem: string | null;
+}
+
 /** How far plan through goes. */
 export type Through = "spec" | "plan" | "tasks" | "analyze";
 
@@ -7123,9 +7273,11 @@ export interface Tracked {
   /** Over title and text: a change since a decision shows. */
   digest: string;
   /** Its status. */
-  status: Status;
+  status: FeedbackStatus;
   /** It changed since the other project decided on it. */
   changed: boolean;
+  /** Conversation and pending participants for locally bound requests. */
+  thread?: ThreadSummary | null;
 }
 
 /** The person's three statements about a bug. */

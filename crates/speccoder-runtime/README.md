@@ -1,6 +1,6 @@
 # speccoder-runtime
 
-The application services of [speccoder](https://github.com/hupe1980/speccoder), a spec-driven coding agent: the only crate that executes anything. Model and tool calls run through the embedded [agentplane](https://crates.io/crates/agentplane) runtime (journaled, resumable, strictly replayable), or an agent makes the attempt over the Agent Client Protocol with each of its permission requests decided here; commands run in an OS sandbox; every tool call is classified before it runs; the verdict comes from the project's checks, spec-derived acceptance tests and a diff audit.
+Runs speccoder’s planning, implementation and verification services. It supervises git, model calls, tools and sandboxed commands, then records the evidence for each verdict.
 
 Entry points:
 
@@ -16,10 +16,10 @@ Entry points:
 - `thread::of`, `thread::explain` — an attempt as one thread from its journal and git; a waiting call's facts, no model asked.
 - `projects` — the recent projects rolled up read-only; another opened in its own host; a stop reported to another project.
 - `agent_files` — the table of what a checkout tells agents, trust by digest, the trusted bytes a model is given.
-- `feedback` — what a project asks of its upstreams (its outbox) and what others ask of it; decisions, statuses, prepared GitHub issues.
+- `feedback` — local outboxes, peer conversations, upstream decisions and consumer-owned Cargo checks.
 - `extensions` — Agent Plugins folders and Spec Kit extensions: one digest each, trust, add from a folder or a commit, views run read-only in the sandbox.
 
-This is an internal crate of speccoder. Its version follows speccoder's, and its API may change in any minor release; depend on it only together with speccoder.
+This internal crate follows speccoder’s version. Its API can change in a minor release.
 
 [API docs](https://docs.rs/speccoder-runtime) · [Guide](https://hupe1980.github.io/speccoder/docs/) · [Repository](https://github.com/hupe1980/speccoder)
 

@@ -76,24 +76,68 @@ pub fn discover(root: &Path) -> Vec<Skill> {
 /// [`discover`] for a project whose format hosts `planning`.
 #[must_use]
 pub fn discover_with(root: &Path, planning: &Planning) -> Vec<Skill> {
+    let Ok(root) = root.canonicalize() else {
+        return Vec::new();
+    };
     let mut out: Vec<Skill> = Vec::new();
+    let mut linked = Vec::new();
     for dir in DIRS {
-        let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
+        let folder = root.join(dir);
+        // Never enumerate a skill root through a link. Shared installs
+        // are enumerated directly under the real .agents/skills directory.
+        if folder.canonicalize().ok().as_ref() != Some(&folder) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
         };
-        for e in entries.flatten() {
-            // One copy in `.agents/skills/`, linked from a tool's own
-            // folder (OpenSpec 2, `npx skills`): read where it lives.
-            if links_to_shared(root, &e.path()) {
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for e in entries {
+            let item = e.path();
+            let file = item.join("SKILL.md");
+            let dirname = e.file_name().to_string_lossy().into_owned();
+            let path = format!("{dir}/{dirname}/SKILL.md");
+            let Ok(kind) = e.file_type() else { continue };
+            let is_link = if kind.is_dir() {
+                let Ok(meta) = file.symlink_metadata() else {
+                    continue;
+                };
+                if !meta.is_symlink() && !meta.is_file() {
+                    continue;
+                }
+                meta.is_symlink()
+            } else if kind.is_symlink() {
+                if dir == DIRS[0]
+                    && item
+                        .canonicalize()
+                        .is_ok_and(|target| target.parent() == Some(root.join(DIRS[1]).as_path()))
+                {
+                    continue;
+                }
+                true
+            } else {
+                continue;
+            };
+            if is_link {
+                // A link's target does not supply even its public name or description.
+                if !dirname.contains(':') {
+                    linked.push(Skill {
+                        name: dirname,
+                        path,
+                        description: String::new(),
+                        refused: Some("install a regular project skill under .agents/skills/ or .claude/skills/".to_owned()),
+                        invocable: false,
+                    });
+                }
                 continue;
             }
-            let file = e.path().join("SKILL.md");
             let Ok(text) = std::fs::read_to_string(&file) else {
                 continue;
             };
             let (fields, _) = split(&text);
             let get = |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone());
-            let name = get("name").unwrap_or_else(|| e.file_name().to_string_lossy().into_owned());
+            let name = get("name").unwrap_or(dirname);
             // `<ext>:<skill>` names an extension's skill: no other may wear it.
             if name.contains(':') {
                 continue;
@@ -104,26 +148,19 @@ pub fn discover_with(root: &Path, planning: &Planning) -> Vec<Skill> {
             out.push(Skill {
                 refused: (planning.refused)(&name),
                 description: get("description").unwrap_or_default(),
-                path: format!("{dir}/{}/SKILL.md", e.file_name().to_string_lossy()),
+                path,
                 invocable: get("user-invocable").is_none_or(|v| v != "false"),
                 name,
             });
         }
     }
+    for skill in linked {
+        if out.iter().all(|other| other.name != skill.name) {
+            out.push(skill);
+        }
+    }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
-}
-
-/// Whether `entry` is a link to a skill folder in this repository's
-/// `.agents/skills/`. Any other link is listed, and refused.
-fn links_to_shared(root: &Path, entry: &Path) -> bool {
-    if !std::fs::symlink_metadata(entry).is_ok_and(|m| m.file_type().is_symlink()) {
-        return false;
-    }
-    match (entry.canonicalize(), root.join(DIRS[1]).canonicalize()) {
-        (Ok(target), Ok(shared)) => target.parent() == Some(shared.as_path()),
-        _ => false,
-    }
 }
 
 /// [`discover_with`] with the project's extensions, as trusted in the
@@ -182,7 +219,15 @@ pub fn discover_trusted(root: &Path, planning: &Planning, state: &Path) -> Vec<S
 
 /// The skill's instruction with `$ARGUMENTS` replaced (Spec Kit's convention).
 pub fn instruction(root: &Path, skill: &Skill, arguments: &str) -> Result<String, String> {
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
     let path: PathBuf = root.join(&skill.path);
+    if !skill.name.contains(':')
+        && (!path.starts_with(&root)
+            || path.canonicalize().ok().as_ref() != Some(&path)
+            || !path.is_file())
+    {
+        return Err("the installed skill must be a regular file inside the project".to_owned());
+    }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (_, body) = split(&text);
     Ok(body.replace("$ARGUMENTS", arguments))

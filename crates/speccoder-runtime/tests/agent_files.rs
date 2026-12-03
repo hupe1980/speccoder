@@ -336,9 +336,10 @@ fn a_linked_skill_folder_is_never_hosted() {
     let planning = speccoder_runtime::format::reference().planning();
     let skills = speccoder_runtime::skills::discover_trusted(r.path(), planning, state.path());
     let evil = skills.iter().find(|s| s.name == "evil").unwrap();
-    assert_eq!(
-        evil.refused.as_deref(),
-        Some(speccoder_runtime::skills::UNTRUSTED)
+    assert!(
+        evil.refused
+            .as_deref()
+            .is_some_and(|why| why.contains("regular project skill"))
     );
 }
 

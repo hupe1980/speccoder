@@ -446,6 +446,18 @@ fn human_body(
             }
             writeln!(out, "{}", result.message())
         }
+        (CommandStatus::Ok, Some(CommandData::FeedbackRecheck(view))) => {
+            for line in crate::human::feedback_recheck(view) {
+                writeln!(out, "{line}")?;
+            }
+            Ok(())
+        }
+        (CommandStatus::Ok, Some(CommandData::FeedbackThread(t))) => {
+            for line in crate::human::feedback_thread(t) {
+                writeln!(out, "{line}")?;
+            }
+            Ok(())
+        }
         (CommandStatus::Ok, Some(CommandData::Feedback(r))) => {
             for line in crate::human::feedback(r) {
                 writeln!(out, "{line}")?;

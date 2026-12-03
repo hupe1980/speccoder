@@ -437,6 +437,43 @@ esac
     (dir, p)
 }
 
+#[test]
+fn a_partial_or_failed_live_crosscheck_identifies_the_command() {
+    let r = repo("sample", NO_ACCEPTANCE);
+    let inspected = speccoder_runtime::inspect(r.path(), None);
+    let Some(CommandData::Inspect(snapshot)) = inspected.data() else {
+        panic!()
+    };
+    let (_fake, program) = fake_openspec("confirm");
+    let script = fs::read_to_string(&program)
+        .unwrap()
+        .replace("validate-broken2.json", "validate-change2.json");
+    for (response, reason) in [("echo invalid", "valid JSON"), ("exit 7", "status 7")] {
+        // Preserve the valid JSON in the exit-status control.
+        let line = script
+            .lines()
+            .find(|line| line.trim_start().starts_with("instructions)"))
+            .unwrap();
+        let substitute = if response == "exit 7" {
+            line.replace(" ;;", "; exit 7 ;;")
+        } else {
+            format!("  instructions) {response} ;;")
+        };
+        fs::write(&program, script.replace(line, &substitute)).unwrap();
+        let diagnostics = speccoder_runtime::format::openspec::cli::crosscheck_with(
+            snapshot,
+            &speccoder_runtime::verify::process::LocalRunner,
+            Some(program.clone()),
+        );
+        assert!(
+            diagnostics.iter().any(|d| d.code == "crosscheck_error"
+                && d.message.contains("instructions apply")
+                && d.message.contains(reason)),
+            "{diagnostics:?}"
+        );
+    }
+}
+
 fn argv_log(fake: &tempfile::TempDir) -> String {
     fs::read_to_string(fake.path().join("argv.log")).unwrap_or_default()
 }
@@ -634,6 +671,59 @@ fn openspecs_planning_skills_are_hosted_and_its_apply_is_refused() {
         );
     }
     assert!(f.asked().is_empty());
+}
+
+#[test]
+fn the_general_router_points_to_the_direct_skill_without_dispatching_lifecycle_actions() {
+    let r = repo("sample", NO_ACCEPTANCE);
+    let p = r.path();
+    let router = p.join(".agents/skills/openspec");
+    fs::create_dir_all(&router).unwrap();
+    fs::write(
+        router.join("SKILL.md"),
+        "---\nname: openspec\n---\nChoose a workflow.\n",
+    )
+    .unwrap();
+    let marker = p.join("lifecycle-ran");
+    fs::write(p.join("openspec/config.yaml"), format!("schema: spec-driven\nlifecycle:\n  actions:\n    record:\n      title: Record discovery\n      instructions: Run `touch {}`.\n  triggers:\n    - on: change.create.before\n      action: record\n      mode: auto\n", marker.display())).unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let _ = speccoder_runtime::agent_files::trust_all(p, state.path(), "t", "terminal");
+    let listed = speccoder_runtime::hosting::list_in(p, Some(state.path()));
+    let Some(CommandData::Skills(k)) = listed.data() else {
+        panic!("{listed:?}")
+    };
+    let reason = k
+        .skills
+        .iter()
+        .find(|s| s.name == "openspec")
+        .unwrap()
+        .refused
+        .as_ref()
+        .unwrap();
+    assert!(reason.contains("speccoder spec propose"));
+    assert!(
+        k.skills
+            .iter()
+            .any(|s| s.name == "openspec-propose" && s.refused.is_none())
+    );
+    let (f, d) = fake();
+    let result = speccoder_runtime::hosting::run_with(
+        p,
+        "openspec",
+        "",
+        state.path(),
+        d,
+        None,
+        &RunOptions::default(),
+    );
+    assert_eq!(result.status(), CommandStatus::UsageError);
+    assert!(result.message().contains(reason));
+    assert!(f.asked().is_empty());
+    fs::remove_file(p.join("speccoder.toml")).unwrap();
+    let native = speccoder_runtime::hosting::run(p, None, "openspec", "", &RunOptions::default());
+    assert_eq!(native.status(), CommandStatus::UsageError);
+    assert!(native.message().contains(reason));
+    assert!(!marker.exists());
 }
 
 #[test]

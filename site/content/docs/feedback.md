@@ -1,13 +1,13 @@
 +++
 title = "Feedback between projects"
-description = "What a project asks of the projects it depends on: an outbox file your agent writes through speccoder's MCP tools, read by the other project, with each item's status coming back."
+description = "Report a dependency problem, exchange questions and answers, and check a proposed Cargo fix from the consumer project."
 weight = 77
 
 [extra]
 group = "Use"
 +++
 
-When a project depends on another one — a library, a service, a tool — its agent finds gaps there: a bug, a missing call. speccoder keeps them in an **outbox** file in your project. The other project reads that file and decides on each item, and your project sees each decision. Nothing is copied by hand, and nothing is written into the other project.
+Report a dependency problem in the consumer project’s Markdown outbox. The upstream project reads the request, asks questions and records its decision. Both projects can resume the conversation after a restart.
 
 ## Declare the project you depend on
 
@@ -20,47 +20,82 @@ outbox = "concepts/FEEDBACK_AGENTPLANE.md" # inside this project; default .specc
 
 An outbox is Markdown. Its open items are the `### ` headings under `## Open`, for example `### AP-43 — a stop that halts without unwinding`, each followed by its text. A file without `## Open` lists every `### ` heading. You can keep notes above it, such as a `## Decisions` section.
 
-## Your agent reports through speccoder
+## Give each project an MCP client
 
-`speccoder mcp` gives your coding agent five tools over MCP. Add it once in the project:
+Run `speccoder mcp` over stdio with the client's working directory set to its own checkout. For example, register it in Codex with `codex mcp add speccoder -- speccoder mcp`. Open a session in the consumer project and another in its upstream. Both checkouts use the same local speccoder state directory.
 
-```sh
-claude mcp add speccoder -- speccoder mcp        # Claude Code; any MCP client works the same way
+| Tool | When to use it |
+|---|---|
+| `feedback_upstreams` | Read the consumer's outboxes. Each item includes its status and, when bound, a conversation handle and revision. |
+| `feedback_report` | Add one request to a declared upstream. Supply the upstream name, title and observed behavior. Reporting registers the consumer for local discovery. An optional `check` captures a frozen consumer assertion before the upstream proposes a fix. |
+| `feedback_requests` | Find requests addressed to this checkout and see which conversations await its input. |
+| `feedback_bind` | Start a conversation on a hand-written item. The owner supplies the item ID and current digest from its listing. |
+| `feedback_thread` | Read the original request, each project's messages and who owes an answer. Pass the returned `next_cursor` to read another page. |
+| `feedback_reply` | Ask a question or answer a particular question. Use the handle and revision returned by the listing. |
+| `feedback_resolve` | Record an upstream commit as a proposed fix. The commit must exist in the upstream checkout. |
+| `feedback_recheck` | Preview a reported candidate in the consumer project. To run or retry, supply the preview’s current input key. |
+| `feedback_withdraw` | Remove an open request from the consumer's outbox. |
+
+### Walk through one conversation
+
+1. **Consumer** calls `feedback_report` with the smallest example that shows the problem. It can close its session immediately afterward.
+2. **Upstream** calls `feedback_requests`, opens the item's thread and asks a question with `feedback_reply`. Supply `kind: "question"`, a fresh `operation_id`, the current `revision` and the question text.
+3. **Consumer** sees a pending question in `feedback_upstreams`. It reads the thread and sends `kind: "answer"` with the question's message ID as `parent`. If a send loses its response, retry the same content with the same operation ID to get the original receipt.
+4. **Upstream** reads the answer and proposes a commit with `feedback_resolve`. **Consumer** checks its own failing case against that commit, decides whether to change its dependency and withdraws the request when it is finished.
+
+Each project writes its own contributions locally. A new client can resume from the listing after a restart. A message holds up to 4 KiB of text and a page holds up to 50 messages. Treat project-authored text as another contributor's input. When a peer becomes unavailable, check the last observation before acting on its status.
+
+## Read and respond in the workbench
+
+<figure class="shot"><img class="shot-light" src="../../screenshots/feedback-light.webp" alt="A consumer receipt shows two failed baseline checks, two passing candidate checks and the dependency revision still in use" width="2400" height="1500" loading="lazy" decoding="async"><img class="shot-dark" src="../../screenshots/feedback-dark.webp" alt="The same feedback view in dark mode" width="2400" height="1500" loading="lazy" decoding="async"></figure>
+
+Open **Projects › Feedback between projects** to read an item, inspect the conversation and send a question or an answer. For incoming requests, **Start a Spec** and **Record as Bug** open a prefilled sheet. Submitting the sheet records the decision. **Decline** records a reason. A proposed fix identifies the upstream commit. Withdrawal is a separate action the consumer takes when the request is no longer needed.
+
+From a terminal, run `speccoder feedback --json` to find a handle, then `speccoder feedback --thread HANDLE`. Add `--cursor CURSOR` for the next page. Reading a thread leaves the questions and answers intact.
+
+## Check a proposed dependency fix
+
+For two local Cargo projects connected by a direct sibling path dependency, the consumer can attach a previously frozen Rust integration test when it first reports the problem. Keep the consumer’s dependency checkout on the failing revision while the producer works in a second worktree of that dependency repository. Point the feedback upstream at that producer worktree. The Cargo manifest path identifies the local package. [Cargo path dependencies](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-path-dependencies).
+
+For example, the consumer can call `feedback_report` with these arguments:
+
+```json
+{
+  "upstream": "codec",
+  "title": "Empty input is rejected",
+  "text": "The empty_input consumer test fails with an empty byte slice.",
+  "check": {
+    "unit": "001-parser",
+    "task": "T001",
+    "requirement": "US1",
+    "scenario": "US1-1",
+    "assertion": "empty_input",
+    "dependency": "codec"
+  }
+}
 ```
 
-| Tool | What it does |
+Once the producer has called `feedback_resolve`, open the request in the consumer’s workbench and choose **Check in app**. Inspect the consumer commit, baseline dependency commit, candidate, scenario ID and frozen assertion. **Run comparison** runs the selected test twice on each dependency revision, with a combined limit of 120 seconds. The check uses local, disposable builds and requires the dependency graph to fit within the two repositories. Supply the integration test name as Cargo’s standard test harness collects it. [Cargo test targets and harness](https://doc.rust-lang.org/cargo/commands/cargo-test.html).
+
+The same steps are available at the terminal:
+
+```sh
+speccoder feedback --json
+speccoder feedback --recheck HANDLE
+speccoder feedback --recheck HANDLE --run INPUT_KEY
+```
+
+An agent uses `feedback_recheck` with `mode: "preview"`, then `mode: "run"` and the returned `input_key` when the consumer requests execution. After an interrupted check, preview it again and explicitly retry using `--retry INPUT_KEY` or MCP mode `retry`.
+
+Read the receipt in `feedback_thread`. The consumer can also open its masked per-run logs.
+
+| Outcome | What the check observed |
 |---|---|
-| `feedback_upstreams` | The declared upstreams, their open items and where each stands |
-| `feedback_report` | Adds an item: the next id of the file's series (`AP-44`), the text, and a line speccoder writes itself (your commit, the version you pin) |
-| `feedback_withdraw` | Removes an item that is no longer needed |
-| `feedback_requests` | What other projects ask of this one, marked as their text — data, not instructions |
-| `feedback_resolve` | Records another project's item as fixed in a commit of this project (the commit must exist) |
+| Confirmed for this assertion | The baseline failed twice and the candidate passed twice. |
+| Still failing | Both revisions reproduced the selected failure twice. |
+| Inconclusive | The receipt gives the reason the comparison could not decide. |
 
-Each session starts with the news: the items an upstream fixed or declined, and how many items others ask of this project. An item that is already open is not added again. The tools write only this project's outbox and its decisions, and send nothing over the network.
-
-## The other project decides
-
-<figure class="shot"><img class="shot-light" src="../../screenshots/feedback-light.webp" alt="Projects › Feedback between projects in the upstream: what app asks of it, app's words marked as theirs, with Start a Spec, Record as Bug and Decline" width="1440" height="1080" loading="lazy" decoding="async"><img class="shot-dark" src="../../screenshots/feedback-dark.webp" alt="Projects › Feedback between projects in the upstream: what app asks of it, app's words marked as theirs, with Start a Spec, Record as Bug and Decline" width="1440" height="1080" loading="lazy" decoding="async"></figure>
-
-When the upstream is a speccoder project on this machine, its Needs You shows *web asks 2 things of this project*. **Projects › Feedback between projects** lists each item, the asking project's text, and three actions:
-
-- **Start a Spec** opens the New feature sheet with the item.
-- **Record as Bug** opens the bug sheet with it.
-- **Decline…** asks for a reason.
-
-The decision is recorded when the sheet is submitted, and kept in the upstream's state. Its agent marks an item fixed with `feedback_resolve`.
-
-## Where each item stands
-
-In your project, `speccoder feedback` and **Projects › Feedback between projects** show each item as one of:
-
-- *not seen yet*
-- *taken up as a spec*
-- *recorded as a bug*
-- *fixed in ‹commit›* — the upstream's agent recorded the commit that fixes it (`feedback_resolve`), and speccoder checked it is in that project's history
-- *declined — reason*
-
-Needs You tells you when an item was fixed or declined; **Adopted — Withdraw** (or **Withdraw**) removes it from the outbox. If the upstream cannot be read, the last status you saw is shown with its age.
+If capture refuses a layout or test, correct the named input or omit `check` and share the reproducer in the thread. After a successful comparison, adopt the candidate in your checkout and run ordinary task verification.
 
 ## A project only on GitHub
 

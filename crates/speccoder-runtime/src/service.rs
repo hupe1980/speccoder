@@ -68,8 +68,9 @@ pub mod done {
 /// Feedback between projects.
 pub mod feedback {
     pub use crate::feedback::{
-        Declared, Prepared, asked, decide, file_issue, items, ledger, prepared, report,
-        report_item, requests, resolve, upstreams, withdraw, word,
+        Declared, Prepared, ReplyInput, asked, bind, decide, file_issue, items, ledger, prepared,
+        recheck, reply, report, report_item, report_with_check, requests, resolve, thread,
+        upstreams, withdraw, word,
     };
 }
 

@@ -682,6 +682,14 @@ const WRITES_WITHOUT_A_KIND: &[(&str, &str)] = &[
         "a person's decision on another project's request, kept in this project's own state",
     ),
     (
+        "feedback_reply",
+        "appends the person’s reply in this project’s feedback state",
+    ),
+    (
+        "feedback_bind",
+        "binds an existing item in this project’s own outbox on request",
+    ),
+    (
         "withdraw",
         "removes an item from this project's own outbox file, at the person's click",
     ),
@@ -751,7 +759,22 @@ const WRITES_WITHOUT_A_KIND: &[(&str, &str)] = &[
 /// runtime only through `perform`.
 fn writes(lib: &str) -> Vec<(String, bool)> {
     let mut handlers = BTreeSet::new();
-    for line in lib.lines().filter(|l| l.contains(".route(")) {
+    for registration in lib.split(".route(").skip(1) {
+        // rustfmt may place the method chain on a second line. Stop at
+        // the route's closing parenthesis before scanning the next handler.
+        let mut depth = 1;
+        let end = registration
+            .char_indices()
+            .find_map(|(at, c)| {
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                (depth == 0).then_some(at)
+            })
+            .unwrap_or(registration.len());
+        let line = &registration[..end];
         for method in ["post(", "put(", "delete(", "patch("] {
             for (k, _) in line.match_indices(method) {
                 // A handler of another module (`welcome::open`): its name.
@@ -807,7 +830,7 @@ fn every_web_route_that_writes_goes_through_the_dispatcher() {
 
 #[test]
 fn the_route_scan_finds_a_planted_write() {
-    let lib = "        .route(\"/api/x\", get(x).post(save_x))\n        .route(\"/api/y\", post(run_y))\nasync fn save_x() {\n    settings::apply();\n}\nasync fn run_y() {\n    service::actions::perform(a, b, d);\n}\n";
+    let lib = "        .route(\n            \"/api/x\",\n            get(x).post(save_x),\n        )\n        .route(\"/api/y\", post(run_y))\nasync fn save_x() {\n    settings::apply();\n}\nasync fn run_y() {\n    service::actions::perform(a, b, d);\n}\n";
     assert_eq!(
         writes(lib),
         [("run_y".to_owned(), true), ("save_x".to_owned(), false)]
@@ -820,6 +843,8 @@ const DISPATCHERS: &[&str] = &[
     "speccoder-runtime/src/actions.rs",
     "speccoder-runtime/src/service.rs",
     "speccoder-web/src/jobs.rs",
+    // The consumer checks a previewed feedback proposal in its own web host.
+    "speccoder-web/src/feedback.rs",
     "speccoder/src/follow.rs",
     "speccoder/src/acp.rs",
     "speccoder/src/tui/mod.rs",

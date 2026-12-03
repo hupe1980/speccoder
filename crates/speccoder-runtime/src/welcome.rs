@@ -58,17 +58,30 @@ pub fn recent(state: &Path) -> Vec<Recent> {
         .unwrap_or_default()
 }
 
-fn save(state: &Path, list: &[Recent]) {
-    let f = file(state);
-    if let Some(p) = f.parent() {
-        let _ = std::fs::create_dir_all(p);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(list) {
-        let tmp = f.with_extension("json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, &f);
-        }
-    }
+/// Serialize the read-modify-write across the web host and stdio clients.
+/// The lock has a stable name because renaming the JSON replaces its inode.
+fn update_recent(state: &Path, update: impl FnOnce(&mut Vec<Recent>)) -> std::io::Result<()> {
+    use std::{fs, io};
+    fs::create_dir_all(state)?;
+    let guard = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(state.join("recent.lock"))?;
+    guard.lock()?;
+    let path = file(state);
+    let mut list = match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    update(&mut list);
+    let tmp = path.with_extension("json.tmp");
+    fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(&list).map_err(io::Error::other)?,
+    )?;
+    fs::rename(tmp, path)
 }
 
 /// Whether a host started at `path` serves it right away: a spec project,
@@ -86,32 +99,40 @@ pub fn is_project(path: &Path) -> bool {
 
 /// Records that the project at `root` was opened (or created) now.
 pub fn remember(state: &Path, root: &Path, name: &str, created: bool) {
+    let _ = try_remember(state, root, name, created);
+}
+
+/// Registers a discoverable project for operations that promise delivery.
+///
+/// # Errors
+/// Returns an error if the shared recent-project registry cannot be read or updated.
+pub fn try_remember(state: &Path, root: &Path, name: &str, created: bool) -> std::io::Result<()> {
     let path = std::fs::canonicalize(root)
         .unwrap_or_else(|_| root.to_path_buf())
         .display()
         .to_string();
-    let mut list = recent(state);
-    let was_created = list.iter().any(|r| r.path == path && r.created);
-    list.retain(|r| r.path != path);
-    list.insert(
-        0,
-        Recent {
-            path,
-            name: name.to_owned(),
-            opened_at: now(),
-            created: created || was_created,
-        },
-    );
-    list.truncate(MAX_RECENT);
-    save(state, &list);
+    update_recent(state, |list| {
+        let was_created = list.iter().any(|r| r.path == path && r.created);
+        list.retain(|r| r.path != path);
+        list.insert(
+            0,
+            Recent {
+                path,
+                name: name.to_owned(),
+                opened_at: now(),
+                created: created || was_created,
+            },
+        );
+        list.truncate(MAX_RECENT);
+    })
 }
 
 /// Removes the project at `root` from the recent ones.
 pub fn forget(state: &Path, root: &Path) {
     let path = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let mut list = recent(state);
-    list.retain(|r| Path::new(&r.path) != path && r.path != root.display().to_string());
-    save(state, &list);
+    let _ = update_recent(state, |list| {
+        list.retain(|r| Path::new(&r.path) != path && Path::new(&r.path) != root)
+    });
 }
 
 /// `~/x` for a path under the home directory.

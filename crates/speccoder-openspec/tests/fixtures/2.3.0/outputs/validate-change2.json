@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": "add-farewell-and-locale",
+      "issues": [],
+      "type": "change",
+      "valid": true
+    }
+  ],
+  "root": {
+    "path": ".",
+    "source": "nearest"
+  },
+  "summary": {
+    "byType": {
+      "change": {
+        "failed": 0,
+        "items": 1,
+        "passed": 1
+      }
+    },
+    "totals": {
+      "failed": 0,
+      "items": 1,
+      "passed": 1
+    }
+  },
+  "version": "1.0"
+}

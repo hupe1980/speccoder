@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Two local projects can exchange feedback questions and answers through MCP or the workbench. Read a persistent conversation with `speccoder feedback --thread HANDLE`.
+- Consumers can check a proposed Cargo path dependency fix against a frozen integration test. Both projects see the tested revisions and the result.
+- `just compat` replays the reviewed Spec Kit, OpenSpec and Kiro fixtures offline. The integrations guide lists the operations tested for each profile.
+
+### Fixed
+
+- OpenSpec cross-checks identify failed commands, missing results and disagreements about the change or its tasks. The general router points to direct planning skills.
+- Codex-only installations expose their planning skills. Shared Codex and Claude aliases resolve to one project-owned skill.
+
+### Security
+
+- Updated `url` and `cookie` to patched versions, replaced the yanked `pin-project-lite` version and refreshed `rmcp` and `trash` to remove active dependencies on `chrono`.
+
 ## [0.19.1] - 2026-11-17
 
 ### Fixed

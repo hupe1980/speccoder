@@ -7,7 +7,7 @@ default:
     @just --list --unsorted
 
 # Every quality gate, in order; stops at the first failure.
-ci: fmt-check lint test deny layering doc package cold-start release-test
+ci: fmt-check compat-controls lint test deny layering doc package cold-start release-test
 
 fmt:
     cargo fmt --all
@@ -77,15 +77,22 @@ site:
 site-check:
     cd site && zola check && zola build
 
-# Generate a Spec Kit compatibility fixture with one release, then
-# add it to SUPPORTED in crates/speccoder-runtime/tests/compat.rs.
-compat-fixture version:
-    scripts/speckit-fixture.sh {{version}}
+# Capture a pinned Spec Kit release outside the reviewed corpus.
+compat-fixture $version $profile="claude":
+    scripts/speckit-fixture.sh "$version" --profile "$profile"
 
+# Capture the upstream OpenSpec references and project-local skill layout.
+openspec-fixture $version:
+    scripts/openspec-fixture.sh "$version"
 
-# Generate an OpenSpec compatibility fixture (needs npx); then add it to SUPPORTED in tests/fixtures.rs.
-openspec-fixture version:
-    scripts/openspec-fixture.sh {{version}}
+# Offline compatibility probe controls and reviewed coverage-table drift.
+compat-controls:
+    scripts/compat/test-probe.sh
+
+# Verify the reviewed planning-format corpus using locally cached Rust dependencies.
+compat: compat-controls
+    cargo test --locked --offline -p speccoder-openspec --test fixtures --test crosscheck
+    cargo test --locked --offline -p speccoder-runtime --test compat --test skills --test agent_files --test kiro
 
 # Every crate builds from its packaged sources (verification on).
 publish-check:

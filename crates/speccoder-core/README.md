@@ -1,6 +1,6 @@
 # speccoder-core
 
-The pure domain of [speccoder](https://github.com/hupe1980/speccoder), a spec-driven coding agent that ticks a task only on evidence the model cannot produce: project snapshots and tasks, the task graph, the verdict rules, and the command results every interface renders. No IO, no processes, no async.
+Shared types and rules for speccoder’s project snapshots, task graph, verification verdicts and command results. The crate performs no I/O.
 
 Entry points:
 
@@ -11,11 +11,11 @@ Entry points:
 - `spec` — the spec formats (Spec Kit, OpenSpec, Kiro) and their requirements and scenarios.
 - `hooks` — the `[hooks.<name>]` grammar, the gate rule (only exit 0 passes) and the public events `task.ticked` and `task.stopped`.
 - `extensions` — extension names, the `[views.<name>]` grammar, what each contribution reaches in words, what widened since a trust, and SARIF findings.
-- `thread`, `projects`, `feedback` — the payloads of an attempt's thread, the view across projects, and feedback between projects (the outbox parser).
+- `thread`, `projects`, `feedback` — the payloads of an attempt's thread, the view across projects, and feedback between projects (outbox items, conversation summaries, attributed messages, paged reads and consumer recheck receipts). The recheck verdict depends on two baseline observations and two candidate observations.
 - `agent_files` — a checkout's agent files and their trust (payload `trust`).
 - `next` — the steps that continue after a result.
 
-This is an internal crate of speccoder. Its version follows speccoder's, and its API may change in any minor release; depend on it only together with speccoder.
+This internal crate follows speccoder’s version. Its API can change in a minor release.
 
 [API docs](https://docs.rs/speccoder-core) · [Guide](https://hupe1980.github.io/speccoder/docs/) · [Repository](https://github.com/hupe1980/speccoder)
 

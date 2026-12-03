@@ -7,6 +7,8 @@
   import { app } from "../lib/app.svelte";
   import { get, post } from "../lib/api";
   import type { FeedbackReport, FeedbackStatus, Reply } from "../lib/types";
+  import type { ThreadSummary } from "../lib/schema.gen";
+  import FeedbackThread from "./FeedbackThread.svelte";
   import Icon from "./Icon.svelte";
 
   let r = $state<FeedbackReport | null>(null);
@@ -14,7 +16,21 @@
   let declining = $state<string | null>(null);
   let reason = $state("");
   let confirm = $state<{ upstream: string; id: string; repo: string; title: string; body: string } | null>(null);
-  const load = () => get<Reply<FeedbackReport>>("/api/feedback").then((x) => (r = x.data ?? null)).catch(() => {});
+  let listError = $state("");
+  let binding = $state<string | null>(null);
+  let generation = 0;
+  async function load() {
+    const current = ++generation;
+    try {
+      const result = await get<Reply<FeedbackReport>>("/api/feedback");
+      if (current !== generation) return;
+      if (!result.data) throw new Error(result.message || "Could not read feedback");
+      r = result.data;
+      listError = "";
+    } catch (e) {
+      if (current === generation) listError = e instanceof Error ? e.message : "Could not read feedback";
+    }
+  }
   $effect(() => {
     void app.job?.running;
     void load();
@@ -22,16 +38,35 @@
 
   const word = (s: FeedbackStatus): string => {
     switch (s.state) {
-      case "not_seen": return "not seen yet";
+      case "not_seen": return "Awaiting decision";
       case "taken_up": return s.unit ? `taken up as ${s.unit}` : "taken up as a spec";
       case "bug": return s.task ? `recorded as bug ${s.task}` : "recorded as a bug";
-      case "fixed": return `fixed in ${s.commit}${s.by_agent ? " (by an agent)" : ""}`;
+      case "fixed": return `Fix reported at ${s.commit.slice(0, 12)}${s.by_agent ? " by an agent" : ""}`;
       case "declined": return `declined — ${s.reason}`;
       case "filed": return `issue #${s.number}${s.issue_state ? ` · ${s.issue_state}` : ""}`;
       case "unknown": return s.why;
     }
   };
-  const tone = (s: FeedbackStatus) => (s.state === "fixed" ? "ok" : s.state === "declined" || s.state === "unknown" ? "warn" : s.state === "not_seen" ? "" : "on");
+  const tone = (s: FeedbackStatus) => (s.state === "declined" || s.state === "unknown" ? "warn" : s.state === "not_seen" ? "" : "on");
+  const waiting = (summary: ThreadSummary, role: string, peer: string) => {
+    if (!summary.peer_available) return "Status may be stale";
+    if (summary.problem) return summary.problem === "closed thread: request has a final decision" ? "" : summary.problem;
+    const parties = summary.pending_for.map((party) => party === role ? "this project" : peer);
+    return parties.length ? `Waiting for ${parties.join(" and ")}` : "";
+  };
+  async function bind(upstream: string, id: string, digest: string) {
+    if (binding) return;
+    binding = `${upstream}#${id}`;
+    try {
+      const result = await post<{ ok: boolean; error?: string }>("/api/feedback/bind", { upstream, id, digest });
+      if (!result.ok) throw new Error(result.error ?? "Could not start conversation");
+    } catch (e) {
+      app.toast({ tone: "warn", text: e instanceof Error ? e.message : "Could not start conversation" });
+    } finally {
+      binding = null;
+      await load();
+    }
+  }
   const toggle = (k: string) => {
     const n = new Set(open);
     if (n.has(k)) n.delete(k);
@@ -88,10 +123,14 @@
 </script>
 
 <section class="feedback" aria-labelledby="fb-title">
-  <h2 id="fb-title" class="section-title">Feedback Between Projects</h2>
-  {#if !r}
+  <div class="section-heading">
+    <h2 id="fb-title" class="section-title">Feedback Between Projects</h2>
+    <button class="btn small ghost" onclick={() => void load()}>Refresh feedback</button>
+  </div>
+  {#if listError}<p class="quiet" role="alert">{listError} <button class="btn small ghost" onclick={() => void load()}>Retry</button></p>{/if}
+  {#if !r && !listError}
     <p class="quiet">Reading…</p>
-  {:else if !r.upstreams.length && !r.requests.length}
+  {:else if r && !r.upstreams.length && !r.requests.length}
     <p class="quiet">This project asks nothing of others yet. Declare a project it depends on as <code>[upstream.&lt;name&gt;]</code> with <code>path</code> or <code>repo</code> in speccoder.toml; your agent reports to it through <code>speccoder mcp</code>.</p>
   {/if}
   {#each r?.upstreams ?? [] as u (u.name)}
@@ -104,16 +143,24 @@
           <li>
             <button class="line" aria-expanded={open.has(k)} onclick={() => toggle(k)}>
               <span class="mono id">{i.id}</span><span class="t">{i.title}</span>
-              <span class="chip {tone(i.status)}">{!u.path && i.status.state === "not_seen" ? "not filed yet" : word(i.status)}</span>{#if i.changed}<span class="chip warn">changed since</span>{/if}
+              <span class="chip {tone(i.status)}" title={i.status.state === "fixed" ? i.status.commit : undefined}>{!u.path && i.status.state === "not_seen" ? "not filed yet" : word(i.status)}</span>{#if i.changed}<span class="chip warn">request changed</span>{/if}
+              {#if i.thread && waiting(i.thread, "source", u.name)}<span class="waiting">{waiting(i.thread, "source", u.name)}</span>{/if}
             </button>
-            {#if open.has(k)}<p class="text">{i.text}</p>{/if}
+            {#if open.has(k)}
+              <p class="text">{i.text}</p>
+              {#if i.thread}
+                {#key i.thread.handle}<FeedbackThread summary={i.thread} role="source" peer={u.name} onchanged={load} />{/key}
+              {:else if u.path}
+                <button class="btn small" disabled={binding !== null} onclick={() => void bind(u.name, i.id, i.digest)}>Start conversation</button>
+              {/if}
+            {/if}
             <div class="acts">
               {#if u.repo && i.status.state !== "filed"}
                 <button class="btn small" onclick={() => openIssue(u.name, i.id)} title="GitHub's new-issue page, filled in: you file it there"><Icon name="arrowup" size={11} /> Open on GitHub</button>
                 <button class="btn small ghost" onclick={() => askToFile(u.name, i.id)} title="Filed with your GitHub sign-in, after you saw exactly what is sent">File Issue…</button>
               {/if}
               {#if i.status.state === "fixed" || i.status.state === "declined"}
-                <button class="btn small ghost" onclick={() => withdraw(u.name, i.id)} title="Remove it from the outbox: adopted, or no longer needed">{i.status.state === "fixed" ? "Adopted — Withdraw" : "Withdraw"}</button>
+                <button class="btn small ghost" onclick={() => withdraw(u.name, i.id)} title="Remove this request from your outbox">Withdraw request</button>
               {/if}
             </div>
           </li>
@@ -125,14 +172,23 @@
     <div class="block">
       <h3>Asked of this project</h3>
       <ul>
-        {#each r.requests as q (q.path + q.id)}
-          {@const k = `req:${q.path}#${q.id}`}
+        {#each r.requests as q (q.thread?.handle ?? JSON.stringify([q.path, q.id]))}
+          {@const k = `req:${q.thread?.handle ?? JSON.stringify([q.path, q.id])}`}
+          {@const sharedName = r.requests.some((other) => other.source === q.source && other.path !== q.path)}
           <li>
             <button class="line" aria-expanded={open.has(k)} onclick={() => toggle(k)}>
-              <span class="mono id">{q.source} · {q.id}</span><span class="t">{q.title}</span>
-              <span class="chip {tone(q.status)}">{word(q.status)}</span>{#if q.changed}<span class="chip warn">changed since</span>{/if}
+              <span class="mono id">{sharedName ? q.path : q.source} · {q.id}</span><span class="t">{q.title}</span>
+              <span class="chip {tone(q.status)}" title={q.status.state === "fixed" ? q.status.commit : undefined}>{word(q.status)}</span>{#if q.changed}<span class="chip warn">request changed</span>{/if}
+              {#if q.thread && waiting(q.thread, "target", q.source)}<span class="waiting">{waiting(q.thread, "target", q.source)}</span>{/if}
             </button>
-            {#if open.has(k)}<p class="text"><span class="quiet">{q.source}'s words:</span> {q.text}</p>{/if}
+            {#if open.has(k)}
+              <p class="text"><span class="quiet">{q.source}'s words:</span> {q.text}</p>
+              {#if q.thread}
+                {#key q.thread.handle}<FeedbackThread summary={q.thread} role="target" peer={q.source} onchanged={load} />{/key}
+              {:else}
+                <p class="quiet">{q.source} can start a conversation from its outbox.</p>
+              {/if}
+            {/if}
             {#if declining === k}
               <form class="decline" onsubmit={(e) => { e.preventDefault(); void decline(q.path, q.id); }}>
                 <input aria-label="Why it is declined" placeholder="Why — {q.source} reads it" bind:value={reason} />
@@ -173,6 +229,7 @@
 
 <style>
   .feedback { display: grid; gap: 0.6rem; }
+  .section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
   .section-title { margin: 0; font: 650 1rem/1.2 var(--display); }
   .block { border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); padding: 0.6rem 0.9rem; }
   h3 { margin: 0.2rem 0 0.4rem; font-size: 0.84rem; font-weight: 650; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
@@ -181,11 +238,11 @@
   .line { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: baseline; padding: 0.3rem 0.25rem; border-radius: 6px; font-size: 0.86rem; }
   .line:hover { background: var(--fill); }
   .line:focus-visible { outline: 2px solid var(--focus); }
-  .id { font-size: 0.76rem; color: var(--muted); }
+  .id { overflow-wrap: anywhere; font-size: 0.76rem; color: var(--muted); }
   .t { flex: 1; min-width: 8rem; font-weight: 550; }
   .chip { font-size: 0.72rem; border-radius: 999px; padding: 0.05rem 0.5rem; background: var(--fill); color: var(--text-2); }
   .chip.on { color: var(--accent-ink); background: var(--accent-soft); }
-  .chip.ok { color: var(--verified); background: color-mix(in srgb, var(--verified) 12%, transparent); }
+  .waiting { color: var(--attention); font-weight: 600; font-size: 0.76rem; }
   .chip.warn { color: var(--attention); background: color-mix(in srgb, var(--attention) 12%, transparent); }
   .text { margin: 0.2rem 0.25rem 0.4rem; font-size: 0.8rem; white-space: pre-wrap; color: var(--text-2); }
   .acts, .decline { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.15rem 0.25rem 0.45rem; }

@@ -201,6 +201,10 @@ pub enum CommandData {
     Projects(Box<crate::projects::ProjectsReport>),
     /// `feedback`: what this project asks of others, and others of it.
     Feedback(Box<crate::feedback::FeedbackReport>),
+    /// A page of a cross-project feedback conversation.
+    FeedbackThread(Box<crate::feedback::FeedbackThread>),
+    /// A preview or result for the consumer's frozen dependency check.
+    FeedbackRecheck(Box<crate::feedback::RecheckView>),
     /// `trust`: the checkout's agent files and whether each is trusted.
     Trust(Box<crate::agent_files::TrustReport>),
     /// `done`: the definition of done, line by line.
@@ -1105,6 +1109,8 @@ impl CommandData {
             Self::Explanation(_) => "explanation",
             Self::Projects(_) => "projects",
             Self::Feedback(_) => "feedback",
+            Self::FeedbackThread(_) => "feedback_thread",
+            Self::FeedbackRecheck(_) => "feedback_recheck",
             Self::Trust(_) => "trust",
             Self::Done(_) => "done",
             Self::Forecast(_) => "forecast",
@@ -1175,6 +1181,8 @@ pub const PAYLOADS: &[&str] = &[
     "explanation",
     "projects",
     "feedback",
+    "feedback_thread",
+    "feedback_recheck",
     "trust",
     "done",
     "forecast",

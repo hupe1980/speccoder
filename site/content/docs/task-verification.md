@@ -7,7 +7,7 @@ weight = 97
 group = "Trust"
 +++
 
-speccoder's in-toto predicate: *this task of this spec was verified, by this evidence, against the spec text its commit holds*. A reviewer or CI job checks a ticked task (`[X]` in `tasks.md`, a task of an OpenSpec change) with it, against their own trust, with or without speccoder. The structure follows in-toto's [predicate template](https://github.com/in-toto/attestation/blob/main/spec/predicates/template.md).
+speccoder's in-toto predicate: *this task of this spec was verified, by this evidence, against the spec text its commit holds*. A reviewer or CI job checks a ticked task (`[X]` in `tasks.md`, a task of an OpenSpec change) with it, against their own trust, with or without speccoder. The structure follows in-toto's [predicate template](https://github.com/in-toto/attestation/blob/main/spec/predicates/template/template.md).
 
 ## Predicate type and versioning
 

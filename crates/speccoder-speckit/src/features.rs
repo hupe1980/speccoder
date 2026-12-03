@@ -226,7 +226,7 @@ pub fn select(
                     "select.no-features",
                     "the project has no features yet",
                 )
-                .hint("speccoder spec specify \"…\" creates one (/speckit-specify in your editor)"),
+                .hint("speccoder spec specify \"…\" creates one"),
             );
             none
         }

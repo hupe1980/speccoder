@@ -7,6 +7,38 @@ weight = 81
 group = "Use"
 +++
 
+## Planning format coverage
+
+Use these fixtures to match your project's release and installation profile to an operation that speccoder actually exercises. The 1.4.7 and 2.3.0 entries link to the upstream source or package used for capture. Earlier releases link to repository fixtures. The Kiro and cc-sdd examples exercise authored layouts.
+
+<!-- reviewed-format-coverage -->
+
+| Format | Release or example layout | Profile | Checked behavior |
+|---|---|---|---|
+| Spec Kit | [0.13.4](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/0.13.4), [0.15.2](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/0.15.2), [0.16.5](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/0.16.5), [1.0.13](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/1.0.13), [1.1.3](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/1.1.3), [1.2.3](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/1.2.3) | Claude | Feature and task-template parsing, Planning skill discovery and policy |
+| Spec Kit | [1.1.3](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-speckit/tests/fixtures/compat/1.1.3-bug-ext) | Claude + bug extension | Bug assessment and task handoff |
+| Spec Kit | [1.4.7](https://github.com/github/spec-kit/tree/d368e78c2a790f0312b09ec599edde34404a1b1d) | Codex | Recorded feature, four task states and installed planning skill |
+| Spec Kit | [1.4.7](https://github.com/github/spec-kit/tree/d368e78c2a790f0312b09ec599edde34404a1b1d) | Claude | Recorded feature, four task states and installed planning skill |
+| OpenSpec | [1.14.3](https://github.com/hupe1980/speccoder/tree/54c4118cb69adcf1d317adefd00e9fcd9af7bf2a/crates/speccoder-openspec/tests/fixtures/1.14.3) | Claude + agents | Validation and task agreement |
+| OpenSpec | [2.3.0](https://registry.npmjs.org/@fission-ai%2fopenspec/2.3.0) | Claude + agents | Validation and task agreement, Change listing, Router guidance and direct planning skill |
+| Kiro / cc-sdd | [issue-triage](https://github.com/hupe1980/speccoder/tree/main/crates/speccoder-kiro/tests/fixtures/issue-triage) | Synthetic layout | EARS criteria, optional tasks and existing ticks |
+| Kiro / cc-sdd | [photo-albums](https://github.com/hupe1980/speccoder/tree/main/crates/speccoder-kiro/tests/fixtures/photo-albums) | Synthetic layout | Parallel subtasks and explicit dependencies |
+| Kiro / cc-sdd | [bugfix](https://github.com/hupe1980/speccoder/tree/main/crates/speccoder-kiro/tests/fixtures/bugfix) | Synthetic layout | Current, expected and unchanged statements |
+
+<!-- end-reviewed-format-coverage -->
+
+The weekly probes and manual runs report candidates separately. A failed download, a changed source identity or a parser disagreement leaves the reviewed table intact. See the [planning guide](@/docs/planning.md), [OpenSpec](@/docs/openspec.md) and [Kiro](@/docs/kiro.md) for the corresponding workflows.
+
+From a source checkout with Cargo dependencies cached, run `just compat` for the offline suite or replay one of the reviewed captures:
+
+```sh
+python3 scripts/compat/probe.py replay speckit crates/speccoder-speckit/tests/fixtures/compat/1.4.7-codex
+python3 scripts/compat/probe.py replay speckit crates/speccoder-speckit/tests/fixtures/compat/1.4.7-claude
+python3 scripts/compat/probe.py replay openspec crates/speccoder-openspec/tests/fixtures/2.3.0
+```
+
+To investigate a newer release, run `scripts/speckit-fixture.sh VERSION --profile codex --dest NEW_DIRECTORY` or `scripts/openspec-fixture.sh VERSION --dest NEW_DIRECTORY`. The adjacent report identifies the source, checks and repeat command. Review the candidate before updating the index.
+
 ## Editors (ACP)
 
 `speccoder acp` speaks the [Agent Client Protocol](https://agentclientprotocol.com) on stdio, so editors with ACP agents — Zed, JetBrains IDEs and others — can drive speccoder. In Zed:

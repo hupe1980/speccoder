@@ -13,6 +13,13 @@ use speccoder_core::feedback::{
 };
 use speccoder_core::{CommandData, CommandResult, CommandStatus};
 
+mod conversation;
+mod recheck;
+mod recheck_runner;
+pub use conversation::{ReplyInput, bind, reply, thread};
+pub use recheck::recheck;
+pub(crate) use recheck::recheck_with_cancel;
+
 /// One `[upstream.<name>]` of a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
@@ -148,6 +155,11 @@ pub struct Ledger {
     /// The last status read of each item it asks: `<upstream>#<id>`.
     #[serde(default)]
     pub seen: BTreeMap<String, (Status, u64)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    messages: BTreeMap<String, Vec<conversation::Stored>>,
+    /// Consumer-owned trial records by request incarnation and immutable input key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    trials: BTreeMap<String, BTreeMap<String, recheck::Trial>>,
 }
 
 /// A decision on a request.
@@ -182,11 +194,15 @@ pub fn ledger(state: &Path, root: &Path) -> Ledger {
 }
 
 fn load(state: &Path, root: &Path) -> Result<Ledger, String> {
-    match std::fs::read_to_string(ledger_file(state, root)) {
+    load_file(&ledger_file(state, root))
+}
+
+fn load_file(path: &Path) -> Result<Ledger, String> {
+    match std::fs::read_to_string(path) {
         Ok(t) => serde_json::from_str(&t).map_err(|e| {
             format!(
                 "{} cannot be read ({e}); it is left as it is",
-                ledger_file(state, root).display()
+                path.display()
             )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ledger::default()),
@@ -194,17 +210,14 @@ fn load(state: &Path, root: &Path) -> Result<Ledger, String> {
     }
 }
 
-/// Changes the ledger of `root` under one lock per process: read, change,
+/// Changes the ledger of `root` under one interprocess lock: read, change,
 /// write whole — never over a ledger that cannot be read.
 fn change<T>(
     state: &Path,
     root: &Path,
     f: impl FnOnce(&mut Ledger) -> Result<T, String>,
 ) -> Result<T, String> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _held = LOCK
-        .lock()
-        .map_err(|_| "the feedback ledger is busy".to_owned())?;
+    let _lock = conversation::lock_project(state, root)?;
     let mut l = load(state, root)?;
     let out = f(&mut l)?;
     save(state, root, &l)?;
@@ -212,19 +225,8 @@ fn change<T>(
 }
 
 fn save(state: &Path, root: &Path, l: &Ledger) -> Result<(), String> {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let f = ledger_file(state, root);
-    if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = f.with_extension(format!("{}.{n}.tmp", std::process::id()));
-    std::fs::write(
-        &tmp,
-        serde_json::to_string_pretty(l).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec_pretty(l).map_err(|e| e.to_string())?;
+    conversation::publish(&ledger_file(state, root), &bytes)
 }
 
 fn now() -> u64 {
@@ -248,7 +250,8 @@ fn key(source: &Path, id: &str) -> String {
 /// The open items of `up`'s outbox in the project at `root`.
 #[must_use]
 pub fn items(root: &Path, up: &Declared) -> (bool, Vec<Item>) {
-    match std::fs::read_to_string(root.join(&up.outbox)) {
+    match outbox_file(root, up).and_then(|f| std::fs::read_to_string(f).map_err(|e| e.to_string()))
+    {
         Ok(text) => (true, parse_outbox(&text)),
         Err(_) => (false, Vec::new()),
     }
@@ -272,13 +275,16 @@ pub fn asked(state: &Path, root: &Path) -> Vec<Upstream> {
                 .path
                 .as_ref()
                 .filter(|p| p.is_dir())
-                .map(|p| (p, ledger(state, p)));
+                .and_then(|p| load(state, p).ok().map(|l| (p, l)));
             let tracked = list
                 .into_iter()
                 .map(|item| {
-                    let mykey = format!("{}#{}", up.name, item.id);
+                    let mykey = item
+                        .incarnation
+                        .clone()
+                        .unwrap_or_else(|| format!("{}#{}", up.name, item.id));
                     let (status, changed) = match (&theirs, mine.issues.get(&mykey)) {
-                        (Some((_, l)), _) => match l.decisions.get(&key(root, &item.id)) {
+                        (Some((_, l)), _) => match conversation::decision(state, root, &item, l) {
                             Some(d) => (d.status.clone(), d.digest != item.digest),
                             None => (Status::NotSeen, false),
                         },
@@ -309,7 +315,9 @@ pub fn asked(state: &Path, root: &Path) -> Vec<Upstream> {
                     {
                         seen.push((mykey, status.clone()));
                     }
+                    let thread = conversation::item_summary(state, root, root, up, &item);
                     Tracked {
+                        thread,
                         item: clean(item),
                         status,
                         changed,
@@ -351,7 +359,7 @@ pub fn word(s: &Status) -> String {
         } => format!("being filed in {repo}"),
         Status::Fixed { commit, by_agent } => {
             format!(
-                "fixed in {commit}{}",
+                "upstream proposed a fix in {commit}{}",
                 if *by_agent { " (by an agent)" } else { "" }
             )
         }
@@ -372,7 +380,7 @@ pub fn word(s: &Status) -> String {
 }
 
 fn clean(mut i: Item) -> Item {
-    let safe = |t: &str| crate::approvals::present::escape(&crate::secrets::mask(t));
+    let safe = |t: &str| crate::approvals::present::escape(&crate::secrets::mask_out(t));
     i.title = safe(&i.title);
     i.text = safe(&i.text);
     i
@@ -381,11 +389,10 @@ fn clean(mut i: Item) -> Item {
 /// What the recent projects ask of the project at `here`.
 #[must_use]
 pub fn requests(state: &Path, here: &Path) -> Vec<Request> {
-    let mine = ledger(state, here);
+    let mine = load(state, here);
     let here_c = canonical(here);
     let mut out = Vec::new();
-    for r in crate::welcome::recent(state) {
-        let source = PathBuf::from(&r.path);
+    for (source, name) in conversation::sources(state) {
         if canonical(&source) == here_c || !source.is_dir() {
             continue;
         }
@@ -397,17 +404,25 @@ pub fn requests(state: &Path, here: &Path) -> Vec<Request> {
             .filter(|u| u.path.as_ref().is_some_and(|p| canonical(p) == here_c))
         {
             for item in items(&source, up).1 {
-                let d = mine.decisions.get(&key(&source, &item.id));
+                let d = mine
+                    .as_ref()
+                    .ok()
+                    .and_then(|l| conversation::decision(state, &source, &item, l));
                 out.push(Request {
-                    source: r.name.clone(),
-                    path: r.path.clone(),
-                    status: d.map_or(Status::NotSeen, |d| d.status.clone()),
+                    source: name.clone(),
+                    path: source.display().to_string(),
+                    thread: conversation::item_summary(state, here, &source, up, &item),
+                    status: match &mine {
+                        Err(e) => Status::Unknown { why: e.clone() },
+                        Ok(_) => d.as_ref().map_or(Status::NotSeen, |d| d.status.clone()),
+                    },
                     changed: d.is_some_and(|d| d.digest != item.digest),
                     item: clean(item),
                 });
             }
         }
     }
+    conversation::include_unavailable(state, here, &mut out);
     out
 }
 
@@ -442,7 +457,15 @@ pub fn decide(
             ));
         }
     };
-    let k = key(Path::new(&req.path), id);
+    if let Some(reason) = req
+        .thread
+        .as_ref()
+        .filter(|t| !t.peer_available || t.handle.is_empty())
+        .and_then(|t| t.problem.as_ref())
+    {
+        return Err(reason.clone());
+    }
+    let k = conversation::decision_key(Path::new(&req.path), &req.item);
     let digest = req.item.digest.clone();
     change(state, here, |l| {
         l.decisions.insert(
@@ -486,18 +509,17 @@ pub fn resolve(
     crate::git::Git::at(here)
         .line(&["merge-base", "--is-ancestor", &full, "HEAD"])
         .map_err(|_| format!("{commit} is not in this project's history (HEAD)"))?;
-    let short: String = full.chars().take(12).collect();
     decide(
         state,
         here,
         source,
         id,
         Status::Fixed {
-            commit: short.clone(),
+            commit: full.clone(),
             by_agent: true,
         },
     )?;
-    Ok(short)
+    Ok(full)
 }
 
 /// `speccoder feedback`: with each filed issue's state from GitHub when
@@ -530,9 +552,6 @@ pub fn report(state: &Path, root: &Path) -> CommandResult {
     CommandResult::new("feedback", CommandStatus::Ok, &msg)
         .with_data(CommandData::Feedback(Box::new(r)))
 }
-
-/// One writer of an outbox at a time in this process.
-static OUTBOX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The version of `name` the project at `root` pins, as its manifest says
 /// (`Cargo.toml`, `package.json`).
@@ -572,8 +591,39 @@ fn pinned(root: &Path, name: &str) -> Option<String> {
 ///
 /// An undeclared upstream, an empty title, a duplicate, or a file that
 /// cannot be written.
-pub fn report_item(root: &Path, upstream: &str, title: &str, text: &str) -> Result<String, String> {
-    let _held = OUTBOX.lock().map_err(|_| "the outbox is busy".to_owned())?;
+pub fn report_item(
+    state: &Path,
+    root: &Path,
+    upstream: &str,
+    title: &str,
+    text: &str,
+) -> Result<String, String> {
+    report_selected(state, root, upstream, title, text, None)
+}
+
+/// Report an item with immutable consumer evidence captured before publication.
+///
+/// # Errors
+/// Invalid or unsupported frozen input, duplicate item or unavailable local peer.
+pub fn report_with_check(
+    state: &Path,
+    root: &Path,
+    upstream: &str,
+    title: &str,
+    text: &str,
+    selection: &speccoder_core::feedback::RecheckSelection,
+) -> Result<String, String> {
+    report_selected(state, root, upstream, title, text, Some(selection))
+}
+
+fn report_selected(
+    state: &Path,
+    root: &Path,
+    upstream: &str,
+    title: &str,
+    text: &str,
+    selection: Option<&speccoder_core::feedback::RecheckSelection>,
+) -> Result<String, String> {
     let ups = upstreams(root)?;
     let Some(up) = ups.iter().find(|u| u.name == upstream) else {
         let names: Vec<&str> = ups.iter().map(|u| u.name.as_str()).collect();
@@ -590,8 +640,28 @@ pub fn report_item(root: &Path, upstream: &str, title: &str, text: &str) -> Resu
     if title.is_empty() || title.chars().count() > 120 {
         return Err("give a title of one line, at most 120 characters".into());
     }
+    let origin = selection
+        .map(|selection| {
+            let target = up
+                .path
+                .as_deref()
+                .ok_or("recheck requires a local Cargo dependency")?;
+            recheck_runner::capture(state, root, target, selection)
+        })
+        .transpose()?;
+    // Cargo resolution may take time. Serialize only publication and revalidate the peer.
+    let _held = conversation::lock_project(state, root)?;
+    if !upstreams(root)?.contains(up) {
+        return Err(
+            "upstream declaration changed while preparing this report; report again".into(),
+        );
+    }
     let file = outbox_file(root, up)?;
-    let current = std::fs::read_to_string(&file).unwrap_or_default();
+    let current = match std::fs::read_to_string(&file) {
+        Ok(current) => current,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
     if let Some(open) = parse_outbox(&current)
         .into_iter()
         .find(|i| i.title.eq_ignore_ascii_case(&title))
@@ -609,11 +679,17 @@ pub fn report_item(root: &Path, upstream: &str, title: &str, text: &str) -> Resu
     if let Some(v) = pinned(root, upstream) {
         evidence.push_str(&format!(" · pins {upstream} {v}"));
     }
+    let evidence = crate::secrets::mask_out(&evidence).replace(['\r', '\n'], " ");
     let body = crate::secrets::mask_out(text.trim());
     let out = speccoder_core::feedback::append(&current, &id, &title, &body, &evidence);
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
+    let out = if up.path.is_some() {
+        conversation::mark(state, root, up, &out, &id, false, origin)?
+    } else {
+        out
+    };
     write_outbox(&file, &out)?;
     Ok(id)
 }
@@ -623,8 +699,8 @@ pub fn report_item(root: &Path, upstream: &str, title: &str, text: &str) -> Resu
 /// # Errors
 ///
 /// An undeclared upstream, no such item, or a file that cannot be written.
-pub fn withdraw(root: &Path, upstream: &str, id: &str) -> Result<(), String> {
-    let _held = OUTBOX.lock().map_err(|_| "the outbox is busy".to_owned())?;
+pub fn withdraw(state: &Path, root: &Path, upstream: &str, id: &str) -> Result<(), String> {
+    let _held = conversation::lock_project(state, root)?;
     let up = upstreams(root)?
         .into_iter()
         .find(|u| u.name == upstream)
@@ -639,9 +715,7 @@ pub fn withdraw(root: &Path, upstream: &str, id: &str) -> Result<(), String> {
 /// The outbox written whole (a temporary file, then renamed): a reader
 /// never sees half of it.
 fn write_outbox(file: &Path, text: &str) -> Result<(), String> {
-    let tmp = file.with_extension(format!("md.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", file.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+    conversation::publish(file, text.as_bytes())
 }
 
 /// An item prepared as a GitHub issue for its upstream's repository.

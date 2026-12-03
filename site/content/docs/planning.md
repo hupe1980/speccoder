@@ -10,6 +10,20 @@ nav = "Planning with Spec Kit"
 
 speccoder runs Spec Kit's own planning skills, honours its extension hooks and plugs into its workflow engine. For OpenSpec, see [OpenSpec planning](@/docs/openspec.md#planning).
 
+## Use Codex with ThreatSpec
+
+From an existing Spec Kit project, install the Codex integration, select it, then add the tested ThreatSpec release:
+
+```sh
+specify integration install codex
+specify integration use codex
+specify extension add threatspec --from https://github.com/hupe1980/spec-kit-threatspec/archive/refs/tags/v0.4.3.zip
+```
+
+For a new project, start with `specify init --here --integration codex` and then add the extension. Start a Codex session in that project. Use `$speckit-threatspec-model` after planning, `$speckit-analyze` and `$speckit-threatspec-check` after generating tasks, and `$speckit-threatspec-converge` after implementation and testing. Convergence records which tests, reviews or other evidence support each security requirement. [ThreatSpec setup and workflow](https://github.com/hupe1980/spec-kit-threatspec/tree/v0.4.3)
+
+A Codex-only project installs its planning skills in `.agents/skills/`. Claude uses `.claude/skills/`. When the two installations link to the same project-owned skill, speccoder lists one canonical source. Use `speccoder spec` to see which entry points are available and which require trust. [Tested profiles](@/docs/integrations.md#planning-format-coverage)
+
 ## Spec Kit's planning skills
 
 `specify init --here --integration claude` installs Spec Kit's commands as Agent Skills (`.claude/skills/speckit-*/SKILL.md`); speccoder finds skills under `.claude/skills/` and `.agents/skills/` and runs them with its own model:
@@ -167,7 +181,7 @@ speccoder review comments undo      # the documents back, byte for byte
 
 ## The current feature
 
-Every command works on the **current feature**, kept where Spec Kit keeps it, in `.specify/feature.json` (per checkout, ignored by git), so speccoder, Spec Kit's scripts and the `/speckit-*` commands in your editor agree.
+Spec Kit records the **current feature** for this checkout in the gitignored `.specify/feature.json`. Speccoder, Spec Kit scripts, Codex `$speckit-*` skills and Claude `/speckit-*` commands all read that selection.
 
 ```sh
 speccoder feature              # every feature with its progress and stage

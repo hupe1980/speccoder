@@ -738,7 +738,6 @@ fn execute(
     speccoder_core::verify::CheckResult,
     Option<speccoder_core::verify::RunnerSummary>,
 ) {
-    use speccoder_core::verify::{CheckResult, CheckStatus};
     use verify::process::CommandRunner;
     let out = runner.run(&verify::process::Invocation {
         argv: argv.to_vec(),
@@ -747,6 +746,19 @@ fn execute(
         timeout: std::time::Duration::from_secs(600),
         output_cap: verify::process::OUTPUT_CAP,
     });
+    classify_outcome(argv, out)
+}
+
+/// Interpret one already supervised acceptance command, preserving the runner's
+/// collection summary before truncating human-facing output.
+pub(crate) fn classify_outcome(
+    argv: &[String],
+    out: verify::process::Outcome,
+) -> (
+    speccoder_core::verify::CheckResult,
+    Option<speccoder_core::verify::RunnerSummary>,
+) {
+    use speccoder_core::verify::{CheckResult, CheckStatus};
     let status = if out.spawn_error.is_some() {
         CheckStatus::Error
     } else if out.timed_out {

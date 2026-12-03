@@ -1,0 +1,230 @@
+[
+  {
+    "format": "speckit",
+    "release": "0.13.4",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/0.13.4",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "0.15.2",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/0.15.2",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "0.16.5",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/0.16.5",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.0.13",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.0.13",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.1.3",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.1.3",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.2.3",
+    "profile": "claude",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.2.3",
+    "capabilities": [
+      {
+        "capability": "Feature and task-template parsing",
+        "test": "crates/speccoder-runtime/tests/compat.rs::inspect_reads_each_releases_project_and_its_own_task_template"
+      },
+      {
+        "capability": "Planning skill discovery and policy",
+        "test": "crates/speccoder-runtime/tests/compat.rs::each_releases_skills_are_hosted_and_their_scripts_allowed"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.1.3",
+    "profile": "claude+bug",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.1.3-bug-ext",
+    "capabilities": [
+      {
+        "capability": "Bug assessment and task handoff",
+        "test": "crates/speccoder-runtime/tests/bug.rs::with_spec_kits_bug_extension_the_bug_is_the_extensions_own_and_its_fix_a_trailer_only_task"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.4.7",
+    "profile": "codex",
+    "origin": "generated",
+    "source": "d368e78c2a790f0312b09ec599edde34404a1b1d",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.4.7-codex",
+    "capabilities": [
+      {
+        "capability": "Recorded feature, four task states and installed planning skill",
+        "test": "crates/speccoder-runtime/tests/compat.rs::current_profile_selection_tasks_and_skills"
+      }
+    ]
+  },
+  {
+    "format": "speckit",
+    "release": "1.4.7",
+    "profile": "claude",
+    "origin": "generated",
+    "source": "d368e78c2a790f0312b09ec599edde34404a1b1d",
+    "fixture": "crates/speccoder-speckit/tests/fixtures/compat/1.4.7-claude",
+    "capabilities": [
+      {
+        "capability": "Recorded feature, four task states and installed planning skill",
+        "test": "crates/speccoder-runtime/tests/compat.rs::current_profile_selection_tasks_and_skills"
+      }
+    ]
+  },
+  {
+    "format": "openspec",
+    "release": "1.14.3",
+    "profile": "claude,agents",
+    "origin": "legacy",
+    "source": "54c4118cb69adcf1d317adefd00e9fcd9af7bf2a",
+    "fixture": "crates/speccoder-openspec/tests/fixtures/1.14.3",
+    "capabilities": [
+      {
+        "capability": "Validation and task agreement",
+        "test": "crates/speccoder-openspec/tests/fixtures.rs::every_supported_release_agrees_with_speccoders_parse"
+      }
+    ]
+  },
+  {
+    "format": "openspec",
+    "release": "2.3.0",
+    "profile": "claude,agents",
+    "origin": "generated",
+    "source": "sha512-WhV/S7DBDKW0ukNjfIXV8nNpmUCK6u/1xGvpudWBgztnBNbwMsBCjuwL56InmIwhXQI9iEC8IWo9wrfrcLs6VQ==",
+    "fixture": "crates/speccoder-openspec/tests/fixtures/2.3.0",
+    "capabilities": [
+      {
+        "capability": "Validation and task agreement",
+        "test": "crates/speccoder-openspec/tests/fixtures.rs::every_supported_release_agrees_with_speccoders_parse"
+      },
+      {
+        "capability": "Change listing",
+        "test": "crates/speccoder-openspec/tests/fixtures.rs::every_supported_release_agrees_with_speccoders_parse"
+      },
+      {
+        "capability": "Router guidance and direct planning skill",
+        "test": "crates/speccoder-runtime/tests/compat.rs::openspec_profile_planning_entry_points"
+      }
+    ]
+  },
+  {
+    "format": "kiro",
+    "release": null,
+    "profile": "issue-triage",
+    "origin": "synthetic",
+    "source": null,
+    "fixture": "crates/speccoder-kiro/tests/fixtures/issue-triage",
+    "capabilities": [
+      {
+        "capability": "EARS criteria, optional tasks and existing ticks",
+        "test": "crates/speccoder-runtime/tests/kiro.rs::a_kiro_spec_reads_as_requirements_criteria_and_tasks"
+      }
+    ]
+  },
+  {
+    "format": "kiro",
+    "release": null,
+    "profile": "photo-albums",
+    "origin": "synthetic",
+    "source": null,
+    "fixture": "crates/speccoder-kiro/tests/fixtures/photo-albums",
+    "capabilities": [
+      {
+        "capability": "Parallel subtasks and explicit dependencies",
+        "test": "crates/speccoder-runtime/tests/kiro.rs::a_kiro_spec_reads_as_requirements_criteria_and_tasks"
+      }
+    ]
+  },
+  {
+    "format": "kiro",
+    "release": null,
+    "profile": "bugfix",
+    "origin": "synthetic",
+    "source": null,
+    "fixture": "crates/speccoder-kiro/tests/fixtures/bugfix",
+    "capabilities": [
+      {
+        "capability": "Current, expected and unchanged statements",
+        "test": "crates/speccoder-runtime/tests/kiro.rs::a_bugfix_spec_reads_as_the_bugs_triad"
+      }
+    ]
+  }
+]

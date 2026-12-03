@@ -26,7 +26,7 @@ use procage::policy::{
 };
 
 use super::{Network, Profile};
-use crate::verify::process::{Captured, Invocation, Outcome, supervise};
+use crate::verify::process::{Captured, Invocation, Outcome, supervise_cancellable};
 
 fn abs(p: &Path) -> Result<AbsPath, String> {
     AbsPath::new(p.as_os_str().as_bytes()).map_err(|e| format!("{}: {e}", p.display()))
@@ -53,11 +53,6 @@ pub fn policy(profile: &Profile) -> Result<Policy, String> {
     };
     // Exactly the variables set on the command (speccoder scrubs them).
     p.env = EnvPolicy::Allowlist(Vec::new());
-    // Reads as wide as before: all of the file system except hidden trees.
-    p.fs.push(FsRule::new(
-        Access::Read,
-        FsTarget::Subpath(abs(Path::new("/"))?),
-    ));
     // A rule on a path that does not exist fails the cage on Linux; missing
     // trees (caches not created yet) are skipped.
     let existing = |paths: &[std::path::PathBuf]| -> Result<Vec<AbsPath>, String> {
@@ -67,6 +62,16 @@ pub fn policy(profile: &Profile) -> Result<Policy, String> {
             .map(|p| abs(p))
             .collect()
     };
+    if let Some(paths) = &profile.readable {
+        for path in existing(paths)? {
+            p.fs.push(FsRule::new(Access::Read, FsTarget::Subpath(path)));
+        }
+    } else {
+        p.fs.push(FsRule::new(
+            Access::Read,
+            FsTarget::Subpath(abs(Path::new("/"))?),
+        ));
+    }
     let mut writable = profile.writable.clone();
     writable.push(profile.tmp.clone());
     let writable = existing(&writable)?;
@@ -385,6 +390,15 @@ fn foreground_git(count: Option<&str>) -> [(String, String); 3] {
 /// already holds the profile's `TMPDIR`.
 #[must_use]
 pub fn run(profile: &Profile, inv: &Invocation) -> Outcome {
+    run_cancellable(profile, inv, None)
+}
+
+/// Run to completion, deadline or cancellation with the same confinement.
+pub(crate) fn run_cancellable(
+    profile: &Profile,
+    inv: &Invocation,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Outcome {
     let started = SystemTime::now();
     let clock = Instant::now();
     let failed = |e: String| Outcome {
@@ -416,7 +430,7 @@ pub fn run(profile: &Profile, inv: &Invocation) -> Outcome {
         Err(e) => return failed(format!("could not start `{program}` in the sandbox: {e}")),
     };
     let mut caged = Caged(child);
-    let mut outcome = supervise(&mut caged, inv, started, clock);
+    let mut outcome = supervise_cancellable(&mut caged, inv, started, clock, cancel);
     // Read only after a failure: `supervise` ended the run, which completed
     // the record, so reading it costs nothing more.
     if outcome.exit_code != Some(0) {

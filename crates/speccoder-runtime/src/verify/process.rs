@@ -152,6 +152,17 @@ pub(crate) fn supervise(
     started: SystemTime,
     clock: Instant,
 ) -> Outcome {
+    supervise_cancellable(s, inv, started, clock, None)
+}
+
+/// Ends the complete supervised process group when the originating action is cancelled.
+pub(crate) fn supervise_cancellable(
+    s: &mut impl Supervised,
+    inv: &Invocation,
+    started: SystemTime,
+    clock: Instant,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Outcome {
     let child = s.child();
     let cap = inv.output_cap;
     // A little past the cap: a value straddling it is masked whole
@@ -170,7 +181,10 @@ pub(crate) fn supervise(
     let status = loop {
         match s.child().try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if clock.elapsed() >= inv.timeout => {
+            Ok(None)
+                if clock.elapsed() >= inv.timeout
+                    || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) =>
+            {
                 timed_out = true;
                 s.kill();
                 break s.child().wait().ok();

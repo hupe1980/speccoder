@@ -205,7 +205,7 @@ The audit reads the diff, so it catches what a command, an MCP server or an exte
 
 ## Acceptance strength
 
-Red → green shows the task's work made the tests pass, not that they would fail a *wrong* implementation, and many model-written tests would not ([SWE-Mutation](https://preview.aclanthology.org/ingest-acl/2026.findings-acl.1976/), [*Beyond Fail-to-Pass*](https://arxiv.org/abs/2607.19843)). So after every `verified` verdict speccoder runs wrong implementations against the acceptance tests:
+Red → green shows the task's work made the tests pass, not that they would fail a *wrong* implementation, and many model-written tests would not ([SWE-Mutation](https://aclanthology.org/2026.findings-acl.1976/), [*Beyond Fail-to-Pass*](https://arxiv.org/abs/2607.19843)). So after every `verified` verdict speccoder runs wrong implementations against the acceptance tests:
 
 - **near misses**: variants of the changed code (`[acceptance] near_miss`, default 2, at most 3), written by a separate call that sees the spec and the code but never a test; each is wrong about exactly one scenario;
 - **mutants**: with `[mutation]` configured, the tool's mutants of the changed code, judged by the acceptance command alone.

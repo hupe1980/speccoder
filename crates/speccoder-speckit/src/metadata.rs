@@ -49,7 +49,7 @@ pub fn constitution(ws: &Workspace, diags: &mut Vec<Diagnostic>) -> Constitution
                     "the constitution is still the Spec Kit template",
                 )
                 .at(CONSTITUTION)
-                .hint("speccoder spec constitution fills it in (/speckit-constitution in your editor)"),
+                .hint("speccoder spec constitution fills it in"),
             );
             ConstitutionState::Unfilled
         }
@@ -62,7 +62,7 @@ pub fn constitution(ws: &Workspace, diags: &mut Vec<Diagnostic>) -> Constitution
                     "no project constitution",
                 )
                 .at(CONSTITUTION)
-                .hint("speccoder spec constitution (/speckit-constitution in your editor)"),
+                .hint("speccoder spec constitution"),
             );
             ConstitutionState::Absent
         }

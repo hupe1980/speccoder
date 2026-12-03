@@ -28,7 +28,7 @@
         "path": ".specify/memory/constitution.md",
         "line": null,
         "message": "the constitution is still the Spec Kit template",
-        "hint": "speccoder spec constitution fills it in (/speckit-constitution in your editor)"
+        "hint": "speccoder spec constitution fills it in"
       },
       {
         "severity": "warning",
@@ -36,7 +36,7 @@
         "path": null,
         "line": null,
         "message": "no specs/ directory",
-        "hint": "speccoder spec specify \"…\" creates the first feature (/speckit-specify in your editor)"
+        "hint": "speccoder spec specify \"…\" creates the first feature"
       },
       {
         "severity": "warning",
@@ -44,7 +44,7 @@
         "path": null,
         "line": null,
         "message": "the project has no features yet",
-        "hint": "speccoder spec specify \"…\" creates one (/speckit-specify in your editor)"
+        "hint": "speccoder spec specify \"…\" creates one"
       }
     ]
   }

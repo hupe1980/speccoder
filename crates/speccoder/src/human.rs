@@ -2966,6 +2966,9 @@ pub fn feedback(r: &speccoder_core::feedback::FeedbackReport) -> Vec<String> {
                 status,
                 if i.changed { "  (changed since)" } else { "" }
             ));
+            if let Some(t) = &i.thread {
+                out.push(feedback_hint(t, "source"));
+            }
         }
     }
     if !r.requests.is_empty() {
@@ -2978,9 +2981,175 @@ pub fn feedback(r: &speccoder_core::feedback::FeedbackReport) -> Vec<String> {
                 q.item.title,
                 word(&q.status)
             ));
+            if let Some(t) = &q.thread {
+                out.push(feedback_hint(t, "target"));
+            }
         }
     }
     out
+}
+
+/// A feedback thread, including which project owes an answer.
+#[must_use]
+pub fn feedback_thread(t: &speccoder_core::feedback::FeedbackThread) -> Vec<String> {
+    use speccoder_core::feedback::MessageKind;
+    let project = |role: &str| {
+        if role == "source" {
+            &t.source
+        } else {
+            &t.target
+        }
+    };
+    let mut lines = vec![format!(
+        "{} · {:?}  |  {:?} → {:?}",
+        t.request.id, t.request.title, t.source, t.target
+    )];
+    lines.push(format!("Request: {:?}", t.request.text));
+    lines.push(speccoder_runtime::service::feedback::word(&t.status));
+    if let Some(problem) = &t.summary.problem {
+        lines.push(format!("Peer status: {problem:?}"));
+    }
+    if !t.summary.peer_available {
+        let age = t.summary.last_observed_at.map_or_else(
+            || "never observed".to_owned(),
+            |stamp| format!("last observed at Unix time {stamp}"),
+        );
+        lines.push(format!("Peer unavailable ({age})"));
+    }
+    for message in &t.messages {
+        let kind = match message.kind {
+            MessageKind::Question => "asked",
+            MessageKind::Answer => "answered",
+        };
+        let parent = message
+            .parent
+            .as_deref()
+            .map_or_else(String::new, |p| format!(" in reply to {p}"));
+        let previous = if message.revision == t.summary.revision {
+            ""
+        } else {
+            " (earlier request text)"
+        };
+        lines.push(format!(
+            "{} · {:?} {kind}{parent}{previous}: {:?}",
+            message.id,
+            project(&message.author),
+            message.text
+        ));
+    }
+    for receipt in &t.rechecks {
+        lines.extend(recheck_receipt(receipt));
+    }
+    for role in &t.summary.pending_for {
+        lines.push(format!("Waiting for {:?}", project(role)));
+    }
+    if let Some(cursor) = &t.next_cursor {
+        lines.push(format!(
+            "More: speccoder feedback --thread {} --cursor {cursor}",
+            t.summary.handle
+        ));
+    }
+    lines
+}
+
+fn recheck_receipt(r: &speccoder_core::feedback::RecheckReceipt) -> Vec<String> {
+    use speccoder_core::feedback::{RecheckObservation, RecheckVerdict};
+    let verdict = match r.verdict {
+        RecheckVerdict::Confirmed => "confirmed for this assertion",
+        RecheckVerdict::StillFailing => "still failing",
+        RecheckVerdict::Inconclusive => "inconclusive",
+    };
+    let mut lines = vec![
+        format!(
+            "Consumer engine: {verdict} · {} · {:?} at {}",
+            r.scenario, r.assertion, r.source_commit
+        ),
+        format!("Dependency: {} → {}", r.baseline_commit, r.candidate),
+        format!("Evidence key: {}", r.input_key),
+    ];
+    for (i, outcome) in r.observations.iter().enumerate() {
+        let arm = if i < 2 { "baseline" } else { "candidate" };
+        let observed = match outcome {
+            RecheckObservation::Passed => "passed",
+            RecheckObservation::AssertionFailed => "assertion failed",
+            RecheckObservation::Inconclusive => "inconclusive",
+        };
+        lines.push(format!("  {arm} {}: {observed}", i % 2 + 1));
+    }
+    if let Some(reason) = &r.reason {
+        lines.push(format!("Reason: {reason:?}"));
+    }
+    lines
+}
+
+/// The consumer's explicit comparison preview and any completed receipt.
+#[must_use]
+pub fn feedback_recheck(v: &speccoder_core::feedback::RecheckView) -> Vec<String> {
+    use speccoder_core::feedback::{RecheckState, RecheckVerdict};
+    let mut lines = vec![
+        format!(
+            "{} · {} · {} · {:?}",
+            v.unit, v.task, v.scenario, v.assertion
+        ),
+        format!("Consumer: {}", v.source_commit),
+        format!("Dependency: {} → {}", v.baseline_commit, v.candidate),
+        format!(
+            "Budget: up to {} runs in {} seconds total",
+            v.max_runs, v.max_seconds
+        ),
+        format!("Preview input key: {}", v.input_key),
+    ];
+    if let Some(dir) = &v.evidence_dir {
+        lines.push(format!("Local logs: {dir:?}"));
+    }
+    match v.state {
+        RecheckState::Ready => lines.push(format!(
+            "To run, repeat this command with --run {}",
+            v.input_key
+        )),
+        RecheckState::Running => {
+            lines.push("Comparison in progress. Preview again for its result.".into())
+        }
+        RecheckState::Interrupted => lines.push(format!(
+            "Previous comparison interrupted. To retry, add --retry {}",
+            v.input_key
+        )),
+        RecheckState::Completed => {}
+    }
+    if let Some(receipt) = &v.receipt {
+        lines.extend(recheck_receipt(receipt));
+        if receipt.verdict == RecheckVerdict::Confirmed {
+            if v.adoption.as_ref() == Some(&v.candidate) {
+                lines.push(format!(
+                    "Candidate adopted. Continue with speccoder run --feature {} --task {}",
+                    v.unit, v.task
+                ));
+            } else {
+                lines.push(
+                    "Adopt the candidate locally, then preview again before running the task."
+                        .into(),
+                );
+            }
+        }
+    }
+    lines
+}
+
+fn feedback_hint(t: &speccoder_core::feedback::ThreadSummary, role: &str) -> String {
+    let waiting = if t.pending_for.iter().any(|side| side == role) {
+        "reply requested · "
+    } else {
+        ""
+    };
+    let problem = t
+        .problem
+        .as_ref()
+        .map(|p| format!("{p:?} · "))
+        .unwrap_or_default();
+    format!(
+        "    {waiting}{problem}speccoder feedback --thread {}",
+        t.handle
+    )
 }
 
 /// The editors: the found ones with their launcher, then the rest.

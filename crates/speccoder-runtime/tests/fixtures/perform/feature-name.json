@@ -4,7 +4,7 @@
     "command": "feature",
     "status": "ok",
     "exit_code": 0,
-    "message": "switched to 001-graph, 6/11 tasks done (recorded in .specify/feature.json: Spec Kit's scripts and the /speckit-* commands in your editor read it too)",
+    "message": "switched to 001-graph, 6/11 tasks done (recorded in .specify/feature.json: Spec Kit scripts, Codex $speckit-* skills and Claude /speckit-* commands read it too)",
     "payload": "features",
     "data": {
       "unit": "feature",

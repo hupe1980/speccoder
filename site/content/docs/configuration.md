@@ -202,7 +202,7 @@ What a run's worktree gets that git never holds; see [dependency folders](@/docs
 
 ## `[attest]`
 
-Signed [attestations](@/docs/attestations.md) of every tick. The signer is part of the judge configuration the statements' policy hash covers.
+Configure [attestations](@/docs/attestations.md) for task commits. The statements’ policy hash covers the signer configuration.
 
 | Key | Default | Meaning |
 |---|---|---|

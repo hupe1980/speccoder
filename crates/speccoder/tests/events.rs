@@ -256,7 +256,9 @@ fn a_run_at_a_terminal_is_answered_in_the_dashboard() {
             // The Evidence screen of the task just ticked: rows read from
             // its commit's attestation note.
             "send:2",
-            "wait:REGRESSION",
+            // The TUI emits only changed cells. A retained "RE" from the
+            // previous frame can leave just "GRESSION" in the PTY byte stream.
+            "wait:nothing task-specific was shown",
             "wait:Instructions",
             "wait:Attestation",
             "send:q",

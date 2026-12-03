@@ -184,6 +184,9 @@ fn toward_tasks(_has_plan: bool) -> &'static [&'static str] {
 /// Skills speccoder does not host, and what to use instead.
 fn refused(name: &str) -> Option<String> {
     match name {
+        "openspec" => Some(
+            "the OpenSpec router selects among several workflows. Run the openspec-propose skill with `speccoder spec propose` or explore with `speccoder spec explore`".to_owned(),
+        ),
         "openspec-apply-change" => {
             Some("speccoder is the apply step, with evidence: use `speccoder run`".to_owned())
         }

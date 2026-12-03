@@ -113,6 +113,8 @@ const fn describe(payload: &str) -> &'static str {
         b"feedback" => {
             "feedback: what this project asks of the projects it depends on, and what others ask of it"
         }
+        b"feedback_recheck" => "feedback: consumer-local verification of an upstream proposal",
+        b"feedback_thread" => "feedback: one conversation between two local projects",
         b"trust" => "trust: the checkout's agent files and your trust in each",
         b"done" => "done: the definition of done, line by line, with fixes",
         b"forecast" => {
@@ -224,6 +226,8 @@ published! {
     "explanation", "Explanation" => core::thread::Explanation,
     "projects", "ProjectsReport" => core::projects::ProjectsReport,
     "feedback", "FeedbackReport" => core::feedback::FeedbackReport,
+    "feedback_recheck", "RecheckView" => core::feedback::RecheckView,
+    "feedback_thread", "FeedbackThread" => core::feedback::FeedbackThread,
     "trust", "TrustReport" => core::agent_files::TrustReport,
     "done", "DoneReport" => core::done::DoneReport,
     "forecast", "ForecastReport" => core::forecast::ForecastReport,

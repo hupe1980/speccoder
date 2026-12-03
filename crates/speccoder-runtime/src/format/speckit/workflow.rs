@@ -35,7 +35,7 @@ pub fn install(path: &Path, force: bool) -> CommandResult {
             return CommandResult::new(
                 "workflow",
                 CommandStatus::NotAProject,
-                "not a Spec Kit project (no .specify/ found); run `specify init --here --integration claude` first",
+                &(super::texts::MESSAGES.not_a_project)(path),
             );
         }
     };
@@ -127,7 +127,7 @@ fn project_root(path: &Path) -> Result<PathBuf, Box<CommandResult>> {
         _ => Err(Box::new(CommandResult::new(
             "workflow",
             CommandStatus::NotAProject,
-            "not a Spec Kit project (no .specify/ found); run `specify init --here --integration claude` first",
+            &(super::texts::MESSAGES.not_a_project)(path),
         ))),
     }
 }
