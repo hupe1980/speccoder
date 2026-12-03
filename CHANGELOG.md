@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-03
+
 ### Added
 
 - Two local projects can exchange feedback questions and answers through MCP or the workbench. Read a persistent conversation with `speccoder feedback --thread HANDLE`.
@@ -1198,7 +1200,8 @@ cannot produce or edit.
 
 - Name reservation placeholder for `speccoder` on crates.io.
 
-[Unreleased]: https://github.com/hupe1980/speccoder/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/hupe1980/speccoder/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/hupe1980/speccoder/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/hupe1980/speccoder/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/hupe1980/speccoder/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/hupe1980/speccoder/compare/v0.17.0...v0.18.0
