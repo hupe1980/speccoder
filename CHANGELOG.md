@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The macOS CLI builds from the published Cargo package. Its desktop window loads the interface embedded in `speccoder-web`.
 - OpenSpec cross-checks identify failed commands, missing results and disagreements about the change or its tasks. The general router points to direct planning skills.
 - Codex-only installations expose their planning skills. Shared Codex and Claude aliases resolve to one project-owned skill.
 

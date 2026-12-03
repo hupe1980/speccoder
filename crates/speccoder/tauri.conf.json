@@ -2,9 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "speccoder",
   "identifier": "dev.speccoder.app",
-  "build": {
-    "frontendDist": "../speccoder-web/ui/dist"
-  },
   "app": {
     "windows": [],
     "withGlobalTauri": false,
