@@ -144,6 +144,17 @@ impl Git {
         self.checked(args, &[], None)
     }
 
+    /// Read original local objects for a revision-bound observation.
+    pub(crate) fn local_objects(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
+        self.run_with_env(
+            args,
+            &[
+                ("GIT_NO_REPLACE_OBJECTS", OsStr::new("1")),
+                ("GIT_NO_LAZY_FETCH", OsStr::new("1")),
+            ],
+        )
+    }
+
     /// Runs `git <args>` with `env` set as well.
     pub fn run_with_env(&self, args: &[&str], env: &[(&str, &OsStr)]) -> Result<Vec<u8>, GitError> {
         self.checked(args, env, None)

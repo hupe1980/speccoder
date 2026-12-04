@@ -99,6 +99,6 @@ speccoder bug run --task <unit>/<task>               # or --slug <slug>: reprodu
 speccoder bug keep <unit>/<task> --reason "…"        # already satisfied: commit the reproductions, attested
 ```
 
-`<unit>/<task>` is, for example, `007-bugfixes/T003` or `bugs/login-timeout/bug:login-timeout`. `--no-run` records the bug (and commits exactly that) without reproducing it. `--json` prints the `bug` payload ([schema](https://hupe1980.github.io/speccoder/schemas/v2/bug.json)); the `bug.*` events are in the [CLI reference](@/docs/cli.md#events).
+`<unit>/<task>` is, for example, `007-bugfixes/T003` or `bugs/login-timeout/bug:login-timeout`. `--no-run` records the bug (and commits exactly that) without reproducing it. `--json` prints the `bug` payload ([schema](../../schemas/v2/bug.json)); the `bug.*` events are in the [CLI reference](@/docs/cli.md#events).
 
 With the `bug` extension and its `bugfix` workflow, `speccoder workflow install --overlay bugfix` writes `.specify/workflows/overlays/bugfix/speccoder.yml`, replacing the workflow's `test` step with `speccoder bug run --slug <slug>`; `specify workflow run bugfix` then pauses at the confirmation and reports the verdict. `speccoder workflow uninstall --overlay bugfix` removes it.

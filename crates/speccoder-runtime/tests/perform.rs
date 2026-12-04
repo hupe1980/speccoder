@@ -578,6 +578,7 @@ fn cases() -> Vec<Case> {
                 path: Some("tests/a.rs".to_owned()),
                 scenario: None,
                 reading: None,
+                seen: None,
             },
             Some("wrong"),
         ),

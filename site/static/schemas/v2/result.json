@@ -1197,6 +1197,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "seen": {
+              "description": "The draft identity displayed by the interactive reviewer.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -16422,6 +16429,13 @@
       "description": "One requirement's oracle in the review: everything the Tests card shows.",
       "type": "object",
       "properties": {
+        "reading_sheet": {
+          "description": "Identity of the open draft shown to the person choosing an outcome.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "req": {
           "description": "The requirement (`US1`).",
           "type": "string"
@@ -16844,7 +16858,7 @@
       "type": "object",
       "properties": {
         "state": {
-          "description": "`kept`, `absent` or `off` (`[acceptance] held_out = false`).",
+          "description": "`pending` while the owner chooses a reading, then `kept`, `absent` or `off`.",
           "type": "string"
         },
         "count": {

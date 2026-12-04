@@ -155,6 +155,8 @@ impl Root {
 pub struct Shared {
     /// The project, bound at most once.
     pub root: Root,
+    /// One exploratory comparison at a time for this host.
+    pub behavior_slot: Arc<tokio::sync::Semaphore>,
     /// The per-start token.
     pub token: String,
     /// The port it listens on.
@@ -545,8 +547,17 @@ async fn tour(State(s): State<Shared>, Query(q): Query<FeatureQuery>) -> Json<Va
             let Some(task) = q.task else {
                 return json!({ "error": "a task is needed" });
             };
-            let result =
-                speccoder_runtime::service::tour::of_task(&root, q.feature.as_deref(), &task);
+            let result = match q.commit {
+                Some(commit) => speccoder_runtime::service::tour::at_commit(
+                    &root,
+                    q.feature.as_deref().unwrap_or_default(),
+                    &task,
+                    &commit,
+                ),
+                None => {
+                    speccoder_runtime::service::tour::of_task(&root, q.feature.as_deref(), &task)
+                }
+            };
             serde_json::to_value(&result).unwrap_or_else(|e| json!({ "error": e.to_string() }))
         })
         .await,
@@ -867,6 +878,75 @@ async fn changes(State(s): State<Shared>, Query(q): Query<FeatureQuery>) -> Json
     Json(json!(
         off(move || speccoder_runtime::service::code::changes(&root, q.feature.as_deref())).await
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckpointQuery {
+    feature: String,
+    base: String,
+    checkpoint: String,
+    tip: String,
+}
+
+async fn review_delta(State(s): State<Shared>, Query(q): Query<CheckpointQuery>) -> Json<Value> {
+    let root = s.root.get();
+    let result = off(move || {
+        speccoder_runtime::service::code::review_delta(
+            &root,
+            &q.feature,
+            &q.base,
+            &q.checkpoint,
+            &q.tip,
+        )
+    })
+    .await;
+    Json(match result {
+        Ok(delta) => json!({ "delta": delta }),
+        Err(reason) => json!({ "unavailable": reason }),
+    })
+}
+
+async fn compare_behavior(
+    State(s): State<Shared>,
+    Json(request): Json<speccoder_runtime::service::code::BehaviorRequest>,
+) -> Json<Value> {
+    let Ok(slot) = s.behavior_slot.try_acquire_owned() else {
+        return Json(json!({"error": "Another example is running. Try again when it finishes."}));
+    };
+    let root = s.root.get();
+    let result = off(move || {
+        let _slot = slot;
+        speccoder_runtime::service::code::compare_behavior(&root, &request)
+    })
+    .await;
+    match result {
+        Ok(comparison) => Json(json!({"observation": comparison})),
+        Err(reason) => Json(json!({"inconclusive": reason})),
+    }
+}
+
+async fn replay_native(
+    State(s): State<Shared>,
+    Json(request): Json<speccoder_runtime::service::code::NativeRequest>,
+) -> Json<Value> {
+    let Ok(slot) = s.behavior_slot.try_acquire_owned() else {
+        return Json(
+            json!({"inconclusive": "Another comparison is running. Try again when it finishes."}),
+        );
+    };
+    let root = s.root.get();
+    let result = off(move || {
+        let _slot = slot;
+        let state = speccoder_runtime::service::worktree::state_dir()
+            .ok_or("Project state unavailable.")?;
+        speccoder_runtime::service::code::compare_native(&root, &state, &request)
+    })
+    .await;
+    match result {
+        Ok(comparison) => Json(json!({"observation": comparison})),
+        Err(reason) => Json(json!({"inconclusive": reason})),
+    }
 }
 
 /// The files at the feature's revision.
@@ -1441,6 +1521,9 @@ pub fn router(s: Shared) -> Router {
         .route("/api/policy/coverage", get(policy_coverage))
         .route("/api/cost", get(cost))
         .route("/api/changes", get(changes))
+        .route("/api/review-delta", get(review_delta))
+        .route("/api/behavior", post(compare_behavior))
+        .route("/api/native-replay", post(replay_native))
         .route("/api/tree", get(tree))
         .route("/api/file", get(file))
         .route("/api/setup", get(setup).post(setup_init))
@@ -1557,6 +1640,7 @@ pub fn serve(
             window,
             closing: closed,
             device: Arc::default(),
+            behavior_slot: Arc::new(tokio::sync::Semaphore::new(1)),
         };
         ready(Started {
             url: format!("http://127.0.0.1:{port}/#token={token}"),
@@ -1589,15 +1673,11 @@ pub fn serve(
 mod tests {
     use super::*;
 
-    /// Every route registers: two handlers on one path and method panic
-    /// only when the router is built, so build it.
-    #[test]
-    fn the_router_builds() {
-        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    fn test_host(path: &std::path::Path) -> Shared {
         let (_, closing) = tokio::sync::watch::channel(false);
-        let root = Root::new(dir.path(), false);
+        let root = Root::new(path, false);
         let issuer = fixes::Issuer::new().unwrap_or_else(|| panic!("no random source"));
-        let _ = router(Shared {
+        Shared {
             root: root.clone(),
             token: "t".to_owned(),
             port: 1,
@@ -1605,7 +1685,59 @@ mod tests {
             window: false,
             closing,
             device: Arc::default(),
+            behavior_slot: Arc::new(tokio::sync::Semaphore::new(1)),
+        }
+    }
+
+    /// Build the router to catch duplicate paths and methods.
+    #[test]
+    fn the_router_builds() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let _ = router(test_host(dir.path()));
+    }
+
+    #[tokio::test]
+    async fn a_busy_behavior_host_refuses_a_second_comparison_and_releases_errors() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let host = test_host(dir.path());
+        let request = || {
+            Json(speccoder_runtime::service::code::BehaviorRequest {
+                feature: None,
+                base: String::new(),
+                tip: String::new(),
+                scenario: String::new(),
+                input: String::new(),
+            })
+        };
+        let slot = host
+            .behavior_slot
+            .clone()
+            .try_acquire_owned()
+            .unwrap_or_else(|e| panic!("{e}"));
+        let busy = compare_behavior(State(host.clone()), request()).await;
+        assert!(
+            busy.0["error"]
+                .as_str()
+                .is_some_and(|s| s.contains("Another example"))
+        );
+        let selected = Json(speccoder_runtime::service::code::NativeRequest {
+            feature: "001-demo".into(),
+            requirement: "US1".into(),
+            path: "tests/demo.rs".into(),
+            manifest: String::new(),
+            base: String::new(),
+            tip: String::new(),
         });
+        let busy_native = replay_native(State(host.clone()), selected).await;
+        assert!(
+            busy_native.0["inconclusive"]
+                .as_str()
+                .is_some_and(|s| s.contains("Another comparison"))
+        );
+        drop(slot);
+        let invalid = compare_behavior(State(host.clone()), request()).await;
+        assert!(invalid.0["inconclusive"].is_string());
+        assert_eq!(host.behavior_slot.available_permits(), 1);
     }
 
     /// A free slot of a signed speccoder line (`spec archive {change}`)

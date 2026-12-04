@@ -31,7 +31,7 @@
   const write = () => app.perform(act("write", {}, `write tests for ${v.req}`, testsCommand(v.req, "write")));
   const reject = (path: string) => app.perform(act("reject", { path }, `reject ${path}`, testsCommand(v.req, "reject", path), "Why is this test wrong?"));
   const again = (path: string) => app.perform(act("again", { path }, `ask again for ${path}`, testsCommand(v.req, "again", path), "What should it check instead?"));
-  const reading = (scenario_: string, r: "A" | "B") => app.perform(act("reading", { scenario: scenario_, reading: r }, `reading ${r} of ${scenario_}`, testsCommand(v.req, "reading", r, scenario_)));
+  const reading = (scenario_: string, r: "A" | "B") => app.perform(act("reading", { scenario: scenario_, reading: r, seen: v.reading_sheet }, `reading ${r} of ${scenario_}`, testsCommand(v.req, "reading", r, scenario_)));
   function reword() {
     app.doc = "spec";
     app.view = "documents";
@@ -89,13 +89,29 @@
   {#if openAmbiguities.length}
     <div class="ambiguous" role="group" aria-label="Two readings">
       {#each openAmbiguities as a (a.scenario)}
-        <p><Icon name="exclaim" size={13} weight={2.2} /> <strong>Two readings of {a.scenario}.</strong>
-          A: given <code>{a.a.given || "—"}</code>, expects <code>{a.a.expect}</code> · B: given <code>{a.b.given || "—"}</code>, expects <code>{a.b.expect}</code>.</p>
-        <div class="acts">
-          <button class="btn small" disabled={running} title={testsCommand(v.req, "reading", "A", a.scenario)} onclick={() => reading(a.scenario, "A")}>A Is Meant</button>
-          <button class="btn small" disabled={running} title={testsCommand(v.req, "reading", "B", a.scenario)} onclick={() => reading(a.scenario, "B")}>B Is Meant</button>
-          <button class="btn small ghost" onclick={reword}>Reword…</button>
-        </div>
+        {@const shared = a.a.given !== "" && a.a.given === a.b.given}
+        {@const count = v.tests.filter((t) => t.scenarios.includes(a.scenario)).length}
+        <section class="choice" aria-label={`Choose an outcome for ${a.scenario}`}>
+          <strong>What should happen for {a.scenario}?</strong>
+          {#if shared}<p>Given <code>{a.a.given}</code></p>{/if}
+          {#each ["A", "B"] as letter}
+            {@const label = letter === "A" ? "A" : "B"}
+            {@const proposal = label === "A" ? a.a : a.b}
+            {#if proposal.given === "" && proposal.expect.startsWith("untestable: ")}
+              <p>Author {label} could not identify an observable outcome. {proposal.expect.slice(12)}</p>
+            {:else}
+              <div class="proposal">
+                {#if !shared}<p>Given <code>{proposal.given}</code></p>{/if}
+                <p>Proposed outcome {label} · <code>{proposal.expect}</code></p>
+                <div class="acts">
+                  <button class="btn small" disabled={running || !v.reading_sheet} title={testsCommand(v.req, "reading", label, a.scenario)} onclick={() => reading(a.scenario, label)}>Choose {label}</button>
+                  <span class="muted small">{label === "A" ? "Keep the drafted tests" : count ? `Rewrite ${count} citing test${count === 1 ? "" : "s"}` : "Write a test for this scenario"}</span>
+                </div>
+              </div>
+            {/if}
+          {/each}
+          <div class="acts"><button class="btn small ghost" onclick={reword}>Reword…</button></div>
+        </section>
       {/each}
     </div>
   {/if}
@@ -113,7 +129,7 @@
     </div>
   {:else}
     <p class="summary">
-      <span title="Kept from you and the implementer; shown per task after the tick"><Icon name="lock" size={11} weight={2.2} /> Held out: {v.held_out.state === "off" ? "off" : v.held_out.count}</span>
+      <span title="Kept from you and the implementer; shown per task after the tick"><Icon name="lock" size={11} weight={2.2} /> Held out: {v.held_out.state === "off" ? "off" : v.held_out.state === "pending" ? "waiting for choice" : v.held_out.count}</span>
       <span>· Strength target: {v.strength_target != null ? `${v.strength_target}%` : "none set"}</span>
       <span>· {coverage(v)}</span>
     </p>
@@ -205,7 +221,9 @@
   .acts { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
   .ambiguous { display: grid; gap: 0.4rem; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--attention-bg); }
   .ambiguous p { margin: 0; font-size: 0.88rem; }
-  .ambiguous code { background: var(--surface); padding: 0 0.3em; border-radius: 4px; }
+  .choice, .proposal { display: grid; gap: 0.35rem; }
+  .proposal { padding: 0.45rem 0; }
+  .ambiguous code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); padding: 0 0.3em; border-radius: 4px; }
   .stage { margin: 0; display: flex; gap: 0.4rem; align-items: center; font-size: 0.84rem; color: var(--accent-ink); }
   .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fill-2); border-top-color: var(--accent); animation: spin 800ms linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }

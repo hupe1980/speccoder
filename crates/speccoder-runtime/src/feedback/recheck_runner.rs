@@ -2,6 +2,7 @@
 //! dependency trees. Git plumbing and Cargo run through a required offline cage.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -11,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use speccoder_core::feedback::{RecheckObservation, RecheckSelection};
 
 use crate::integrity::sha256_hex;
-use crate::oracle::{FrozenTest, load_frozen, manifest_digest};
+use crate::oracle::{FrozenTest, load_frozen};
 use crate::sandbox::{self, Config, Mode, Network, Runner};
 use crate::verify::process::{Invocation, Outcome as Process};
 use tempfile::TempDir;
 
 mod cargo;
+pub(crate) mod native;
 use cargo::{Tools, graph, observe};
 
 const BUDGET: Duration = Duration::from_secs(120);
@@ -131,6 +133,7 @@ impl<'a> Job<'a> {
             ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
             ("GIT_OPTIONAL_LOCKS".into(), "0".into()),
             ("GIT_NO_REPLACE_OBJECTS".into(), "1".into()),
+            ("GIT_NO_LAZY_FETCH".into(), "1".into()),
             ("GIT_TERMINAL_PROMPT".into(), "0".into()),
         ];
         if let Some(home) = std::env::var_os("RUSTUP_HOME")
@@ -305,6 +308,30 @@ fn binding(source: &Path, selection: &RecheckSelection) -> Result<(String, PathB
     Ok((package.to_owned(), path))
 }
 
+fn approved_set(
+    plane: &Path,
+    source: &Path,
+    feature_dir: &str,
+    unit: &str,
+    req: &crate::format::OracleRequirement,
+) -> Result<(crate::oracle::Frozen, Option<String>), String> {
+    let f = load_frozen(plane, unit, &req.key).ok_or("missing frozen consumer oracle")?;
+    let (review, approval) = crate::review::oracle_entries(source, feature_dir)
+        .map_err(|_| "consumer review record is unreadable")?;
+    let entry = review
+        .get(&req.key)
+        .ok_or("scenario has no reviewed frozen oracle")?;
+    let manifest = f.manifest();
+    if f.requirement_sha256 != req.digest()
+        || entry.requirement_sha256 != f.requirement_sha256
+        || entry.manifest_sha256 != manifest
+        || manifest != f.manifest_sha256
+    {
+        return Err("frozen oracle changed or no longer matches approved requirement".into());
+    }
+    Ok((f, approval))
+}
+
 fn frozen(
     state: &Path,
     source: &Path,
@@ -346,24 +373,7 @@ fn frozen(
         return Err("task does not belong to selected scenario".into());
     }
     let plane = state.join(&sha256_hex(common.to_string_lossy().as_bytes())[..16]);
-    let f = load_frozen(&plane, &s.unit, &s.requirement).ok_or("missing frozen consumer oracle")?;
-    let (review, _) = crate::review::oracle_entries(source, &feature.feature.dir)
-        .map_err(|_| "consumer review record is unreadable")?;
-    let entry = review
-        .get(&s.requirement)
-        .ok_or("scenario has no reviewed frozen oracle")?;
-    let manifest = manifest_digest(
-        f.tests
-            .iter()
-            .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
-    );
-    if f.requirement_sha256 != req.digest()
-        || entry.requirement_sha256 != f.requirement_sha256
-        || entry.manifest_sha256 != manifest
-        || manifest != f.manifest_sha256
-    {
-        return Err("frozen oracle changed or no longer matches approved requirement".into());
-    }
+    let (f, _) = approved_set(&plane, source, &feature.feature.dir, &s.unit, &req)?;
     let mut found = f.tests.iter().filter(|t| t.scenarios.contains(&s.scenario));
     let test = found.next().ok_or("scenario has no frozen test")?;
     if found.next().is_some() {
@@ -600,11 +610,13 @@ fn stage(j: &Job, repo: &Path, commit: &str, dest: &Path) -> Result<(), String> 
         {
             return Err("unsafe path in Git tree".into());
         }
-        if path.components().any(|c| c.as_os_str() == ".cargo")
-            || matches!(
-                path.file_name().and_then(|f| f.to_str()),
-                Some("rust-toolchain" | "rust-toolchain.toml")
-            )
+        if path
+            .components()
+            .any(|c| c.as_os_str().eq_ignore_ascii_case(".cargo"))
+            || path.file_name().is_some_and(|f| {
+                f.eq_ignore_ascii_case("rust-toolchain")
+                    || f.eq_ignore_ascii_case("rust-toolchain.toml")
+            })
         {
             return Err("project Cargo configuration or toolchain override is unsupported".into());
         }
@@ -615,8 +627,16 @@ fn stage(j: &Job, repo: &Path, commit: &str, dest: &Path) -> Result<(), String> 
         if blob.exit_code != Some(0) || blob.stdout.kept.len() != size {
             return Err("Git blob incomplete or masked".into());
         }
-        fs::write(&output, blob.stdout.kept)
+        let mut file = fs::File::create_new(&output)
+            .map_err(|_| "staged paths collide or cannot be materialized")?;
+        file.write_all(&blob.stdout.kept)
             .map_err(|_| "could not materialize private trial inputs")?;
+        #[cfg(unix)]
+        if *mode == "100755" {
+            use std::os::unix::fs::PermissionsExt as _;
+            file.set_permissions(fs::Permissions::from_mode(0o755))
+                .map_err(|_| "could not preserve the staged executable bit")?;
+        }
         blobs.push((id.to_string(), output));
     }
     // Process capture masks secrets on every path. Reject masked or otherwise

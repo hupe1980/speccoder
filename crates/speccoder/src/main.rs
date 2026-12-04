@@ -1700,6 +1700,7 @@ fn main() {
                             path: test,
                             scenario,
                             reading: which,
+                            seen: None,
                         },
                         text.as_deref(),
                     )

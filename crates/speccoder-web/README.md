@@ -2,7 +2,7 @@
 
 `speccoder ui` serves the embedded Svelte app and its API on the loopback interface. A per-start token protects the host.
 
-The Feedback view reads conversations, sends replies and shows the consumer’s dependency recheck receipt.
+Test Review lets the owner choose an expected outcome. Code compares revisions and replays reviewed examples. Feedback connects producer and consumer projects through conversations and dependency checks.
 
 Entry points:
 

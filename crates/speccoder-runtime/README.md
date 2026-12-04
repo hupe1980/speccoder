@@ -6,6 +6,10 @@ Entry points:
 
 - `inspect`, `format::open` — the project in its spec format (Spec Kit, OpenSpec or Kiro), behind one adapter.
 - `run_with`, `run_feature_with` — one attempt at a task, or a feature worked through, judged and ticked only on evidence.
+- `oracle::tests` — resolve a reviewed example and carry its chosen outcome into the frozen contract.
+- `service::code::review_delta` — read a bounded patch between the saved candidate and the current tip on the same feature.
+- `service::code::compare_native` — run one reviewed Cargo assertion in independent offline builds of the displayed base and tip.
+- `behavior::compare` — check the fixed Git program and run one public input twice per pinned revision in isolated offline scratch directories.
 - `verify::run_checks` — the configured checks.
 - `convergence::converge_with` — a finished feature assessed against its spec, gaps appended as tasks.
 - `replay_with` — whether a recorded run reproduces.

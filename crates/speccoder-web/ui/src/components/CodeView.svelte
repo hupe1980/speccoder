@@ -7,6 +7,10 @@
   import { get, latest, q } from "../lib/api";
   import { symbol, word } from "../lib/marks";
   import { language } from "../lib/highlight";
+  import ReviewCheckpoint from "./ReviewCheckpoint.svelte";
+  import NativeReplay, { type NativeChoice } from "./NativeReplay.svelte";
+  import Tour from "./Tour.svelte";
+  import BehaviorDiff, { type Readiness } from "./BehaviorDiff.svelte";
   import Diff from "./Diff.svelte";
   import OpenIn from "./OpenIn.svelte";
   import Icon from "./Icon.svelte";
@@ -22,6 +26,8 @@
   interface Changes {
     branch: string | null;
     base: string | null;
+    tip: string | null;
+    example: Readiness | null;
     commits: { id: string; subject: string; task: string | null; verdict: string | null; date: string }[];
     files: { path: string; add: number | null; del: number | null }[];
     patch: string;
@@ -34,11 +40,23 @@
   // Line comments on a task's change, sent as one nudge for its next
   // attempt; a frozen test's lines go to Review › Tests.
   let frozen = $state(new Set<string>());
+  let scenarios = $state<{ id: string; text: string }[]>([]);
+  let native = $state<{ feature: string; choices: NativeChoice[] } | null>(null);
+  const reviewOf = latest();
   $effect(() => {
-    void app.feature;
-    get<Reply<Review>>(`/api/review${q({ feature: app.feature ?? undefined })}`)
-      .then((r) => (frozen = frozenTests(r.data?.oracle ?? [])))
-      .catch(() => (frozen = new Set()));
+    void app.report;
+    const feature = app.feature ?? undefined;
+    frozen = new Set();
+    scenarios = [];
+    reviewOf(get<Reply<Review>>(`/api/review${q({ feature })}`), (r) => {
+      const oracle = r.data?.oracle ?? [];
+      frozen = frozenTests(oracle);
+      scenarios = oracle.flatMap((story) => story.scenarios);
+      native = r.data ? { feature: r.data.feature, choices: oracle.flatMap(v =>
+        v.state === "frozen" && v.manifest_sha256 ? v.tests.filter(t => /^tests\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.rs$/.test(t.path)).map(t => ({
+          requirement: v.req, manifest: v.manifest_sha256!, path: t.path,
+        })) : []) } : null;
+    }, () => { native = null; });
   });
   let notes = $state<CodeComment[]>([]);
   let writing = $state<{ path: string; line: number; quote: string } | null>(null);
@@ -68,6 +86,10 @@
   }
   let changes = $state<Changes | null>(null);
   let commit = $state<string | null>(null);
+  let checkpointOpen = $state(false);
+  let refreshCount = $state(0);
+  let changesError = $state(false);
+  let evidenceFor = $state<string | null>(null);
   let commitPatch = $state("");
   let focus = $state<string | null>(null);
   interface WorktreeView { path: string | null; entries: { path: string; state: "untracked" | "ignored" | "modified" }[]; blocking: string[]; fix: string | null }
@@ -114,7 +136,10 @@
   let shownFeature: string | null = null;
   $effect(() => {
     const f = app.feature;
-    if (shownFeature !== null && f !== shownFeature) {
+    if (f !== shownFeature) {
+      changes = null;
+      checkpointOpen = false;
+      evidenceFor = null;
       commit = null;
       focus = null;
       tree = null;
@@ -124,11 +149,13 @@
   $effect(() => {
     void app.report;
     const feature = app.feature ?? undefined;
+    void refreshCount;
     loading = true;
+    changesError = false;
     changesOf(get<Changes>(`/api/changes${q({ feature })}`), (c) => {
       changes = c;
       loading = false;
-    }, () => (loading = false));
+    }, () => { loading = false; changesError = true; });
   });
   // The tree follows the feature and every new tick (a run adds files).
   $effect(() => {
@@ -234,6 +261,20 @@
   const when = (d: string) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 </script>
 
+{#snippet recorded(c: Changes["commits"][number] | undefined, feature: string)}
+  {#if c?.task?.startsWith(feature + "/")}
+    {@const task = c.task.slice(feature.length + 1)}
+    {#if task && !task.includes("/") && !task.includes(",")}
+      <button class="btn small" aria-expanded={evidenceFor === c.id} onclick={() => { evidenceFor = evidenceFor === c.id ? null : c.id; }}>
+        {evidenceFor === c.id ? "Hide" : "Show"} recorded evidence for {task}
+      </button>
+      {#if evidenceFor === c.id}
+        {#key JSON.stringify([feature, task, c.id])}<Tour {feature} {task} expectedCommit={c.id} />{/key}
+      {/if}
+    {/if}
+  {/if}
+{/snippet}
+
 <svelte:window onkeydown={keys} />
 
 {#if quick && tree}
@@ -248,7 +289,7 @@
     </div>
     {#if changes?.branch}
       <span class="ref"><Icon name="branch" size={13} /><span class="mono">{changes.branch}</span>{#if changes.base}<span class="muted">from <span class="mono">{changes.base.slice(0, 8)}</span></span>{/if}</span>
-      <span class="stat"><span class="a">+{total.add}</span><span class="d">−{total.del}</span> in {changes.files.length} {changes.files.length === 1 ? "file" : "files"}</span>
+      {#if !checkpointOpen || commit || mode !== "changes"}<span class="stat"><span class="a">+{total.add}</span><span class="d">−{total.del}</span> in {changes.files.length} {changes.files.length === 1 ? "file" : "files"}</span>{/if}
     {:else if changes && !app.feature}
       <span class="muted">The project at <span class="mono">HEAD</span> — pick a feature for its branch.</span>
     {:else if changes}
@@ -259,15 +300,18 @@
   {#if mode === "changes"}
     {#if loading && !changes}
       <div class="state"><span class="spinner"></span></div>
-    {:else if changes?.branch && changes.files.length}
+    {:else if changesError}
+      <div class="state"><p>Could not refresh the feature changes.</p><button class="btn small" onclick={() => refreshCount++}>Retry</button></div>
+    {:else if changes?.branch && changes.base && changes.tip}
       <div class="split">
         <aside class="side">
           <h3 class="section-title">Commits</h3>
           <ul class="commits">
-            <li><button class:on={!commit} onclick={() => { commit = null; focus = null; }}><span class="all">All changes</span><span class="muted small">{changes.commits.length} commits</span></button></li>
+            <li><button class:on={!commit && !checkpointOpen} aria-current={!commit && !checkpointOpen ? "true" : undefined} onclick={() => { commit = null; focus = null; checkpointOpen = false; }}><span class="all">All changes</span><span class="muted small">{changes.commits.length} commits</span></button></li>
+            <li><button class:on={checkpointOpen && !commit} aria-current={checkpointOpen && !commit ? "true" : undefined} onclick={() => { commit = null; focus = null; checkpointOpen = true; }}><span class="all">Review checkpoint</span></button></li>
             {#each changes.commits as c (c.id)}
               <li>
-                <button class:on={commit === c.id} onclick={() => { commit = c.id; focus = null; }}>
+                <button class:on={commit === c.id} aria-current={commit === c.id ? "true" : undefined} onclick={() => { commit = c.id; focus = null; checkpointOpen = false; }}>
                   <span class="row1">
                     {#if c.verdict}<span class="v s-{c.verdict}" title={word(c.verdict)}><Icon name={symbol(c.verdict)} size={10} weight={2.6} /></span>{/if}
                     {#if taskOf(c.task)}<span class="mono task">{taskOf(c.task)}</span>{/if}
@@ -278,7 +322,7 @@
               </li>
             {/each}
           </ul>
-          {#if !commit}
+          {#if !commit && !checkpointOpen}
             <h3 class="section-title">Files {#if focus}<button class="clear" onclick={() => (focus = null)}>Show all</button>{/if}</h3>
             <FileTree
               paths={changes.files.map((f) => f.path)}
@@ -289,9 +333,10 @@
           {/if}
         </aside>
         <div class="main">
-          {#if changes.cut && !commit}<p class="muted small">The change is large; it is shown up to 2 MB. Pick a commit or a file.</p>{/if}
+          {#if changes.cut && !commit && !checkpointOpen}<p class="muted small">The change is large; it is shown up to 2 MB. Pick a commit or a file.</p>{/if}
           {#if commit}
             {@const ofTask = taskOf(changes.commits.find((c) => c.id === commit)?.task ?? null)}
+            {@render recorded(changes.commits.find(c => c.id === commit), changes.branch.replace(/^speccoder\//, ""))}
             <Diff patch={commitPatch} loading={!commitPatch} comment={ofTask ? commentOn : null} {frozen} />
             {#if writing && ofTask}
               <form class="note-form" onsubmit={(e) => { e.preventDefault(); keepNote(); }}>
@@ -308,8 +353,29 @@
                 <button class="btn small primary" disabled={!!app.job?.running} title={`speccoder task nudge ${ofTask} "…"`} onclick={() => sendNudge(ofTask)}>Send {notes.length} {notes.length === 1 ? "Comment" : "Comments"} as a Nudge</button>
               </div>
             {/if}
+          {:else if checkpointOpen && app.project}
+            {#key JSON.stringify([app.project.root, changes.branch])}
+              <ReviewCheckpoint project={app.project.root} feature={changes.branch.replace(/^speccoder\//, "")} base={changes.base} tip={changes.tip} refreshing={loading} refresh={() => refreshCount++} />
+            {/key}
           {:else}
-            <Diff patch={changes.patch} only={focus} header={false} />
+            {#if changes.base && changes.tip && changes.example && app.project}
+              {#key JSON.stringify([app.project.root, changes.branch])}
+                {@const feature = changes.branch.replace(/^speccoder\//, "")}
+                {@const candidate = changes.commits.find(c => c.id === changes?.tip)}
+                {@render recorded(candidate, feature)}
+                {#if native?.feature === feature && native.choices.length}
+                  {#key JSON.stringify([changes.base, changes.tip, native.choices])}
+                    <NativeReplay {feature} base={changes.base} tip={changes.tip} choices={native.choices} />
+                  {/key}
+                {/if}
+                <BehaviorDiff {scenarios} project={app.project.root} {feature} base={changes.base} tip={changes.tip} readiness={changes.example} onreview={() => { void app.open("review"); }} />
+              {/key}
+            {/if}
+            {#if changes.files.length}
+              <Diff patch={changes.patch} only={focus} header={false} />
+            {:else}
+              <p class="muted">The candidate has the same file contents as the base.</p>
+            {/if}
           {/if}
         </div>
       </div>

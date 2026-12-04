@@ -42,6 +42,10 @@ pub struct Changes {
     pub branch: Option<String>,
     /// Where it forked from the person's `HEAD`.
     pub base: Option<String>,
+    /// Exact branch revision used for the patch.
+    pub tip: Option<String>,
+    /// Standalone example availability for this pair of revisions.
+    pub example: Option<crate::behavior::Readiness>,
     /// Its commits, newest first.
     pub commits: Vec<Commit>,
     /// The files it changed.
@@ -59,7 +63,7 @@ pub const FILE_LIMIT: usize = 512 * 1024;
 
 /// The feature's branch, when it exists — by the branch convention, after a
 /// snapshot (not the whole report: this runs on every file opened).
-fn branch_of(root: &Path, feature: Option<&str>) -> Option<String> {
+pub(crate) fn branch_of(root: &Path, feature: Option<&str>) -> Option<String> {
     let inspected = crate::inspect(root, feature);
     let Some(speccoder_core::CommandData::Inspect(snapshot)) = inspected.data() else {
         return None;
@@ -76,12 +80,29 @@ fn branch_of(root: &Path, feature: Option<&str>) -> Option<String> {
         .then_some(branch)
 }
 
+pub(crate) fn pins(git: &Git, branch: &str) -> Option<(String, String)> {
+    let line = |args: &[&str]| {
+        String::from_utf8(git.local_objects(args).ok()?)
+            .ok()
+            .map(|s| s.trim_end().to_owned())
+    };
+    let tip = line(&[
+        "rev-parse",
+        "--verify",
+        &format!("refs/heads/{branch}^{{commit}}"),
+    ])?;
+    let base = line(&["merge-base", "HEAD", &tip])?;
+    Some((base, tip))
+}
+
 /// What the feature's branch changed since it forked from `HEAD`.
 #[must_use]
 pub fn changes(root: &Path, feature: Option<&str>) -> Changes {
     let empty = |branch| Changes {
         branch,
         base: None,
+        tip: None,
+        example: None,
         commits: Vec::new(),
         files: Vec::new(),
         patch: String::new(),
@@ -91,15 +112,12 @@ pub fn changes(root: &Path, feature: Option<&str>) -> Changes {
         return empty(None);
     };
     let g = Git::at(root);
-    let Ok(head) = g.line(&["rev-parse", "HEAD"]) else {
+    let Some((base, tip)) = pins(&g, &branch) else {
         return empty(Some(branch));
     };
-    let Ok(base) = g.line(&["merge-base", &branch, &head]) else {
-        return empty(Some(branch));
-    };
-    let range = format!("{base}..{branch}");
+    let range = format!("{base}..{tip}");
     let commits = g
-        .run(&[
+        .local_objects(&[
             "log",
             "--no-color",
             "--format=%H%x1f%s%x1f%(trailers:key=Spec-Task,valueonly,separator=%x2c)%x1f%(trailers:key=Verdict,valueonly,separator=%x2c)%x1f%aI%x1e",
@@ -123,32 +141,113 @@ pub fn changes(root: &Path, feature: Option<&str>) -> Changes {
                 .collect()
         })
         .unwrap_or_default();
-    // `-z`: paths as they are (no quoting), and a rename as its new path —
-    // without it a rename reads `src/{a.rs => b.rs}`.
-    let files = g
-        .run(&["diff", "--numstat", "-z", "-M", &base, &branch])
-        .map(|b| numstat(&b))
-        .unwrap_or_default();
-    let mut patch = g
-        .run(&["diff", "--no-color", "-M", &base, &branch])
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
-    let cut = patch.len() > PATCH_LIMIT;
-    if cut {
-        let mut at = PATCH_LIMIT;
-        while !patch.is_char_boundary(at) {
-            at -= 1;
-        }
-        patch.truncate(at);
-    }
+    let (files, patch, cut) = diff_between(&g, &base, &tip).unwrap_or_default();
     Changes {
         branch: Some(branch),
+        example: Some(crate::behavior::readiness(&g, &base, &tip)),
         base: Some(base),
+        tip: Some(tip),
         commits,
         files,
         patch,
         cut,
     }
+}
+
+/// A net tree change between two candidates on the selected feature.
+#[derive(Debug, Serialize)]
+pub struct ReviewDelta {
+    /// Start and end are the exact commits used by Git.
+    pub checkpoint: String,
+    /// Currently displayed feature tip.
+    pub tip: String,
+    /// Number of changed paths, including paths outside the patch display limit.
+    pub files: usize,
+    /// Unified diff, up to the Code display limit.
+    pub patch: String,
+    /// Whether more patch bytes exist.
+    pub cut: bool,
+}
+
+/// Read a follow-up diff for the current feature in this checkout.
+///
+/// # Errors
+/// Returns an explanation if the checkpoint, fork or candidate is unavailable.
+pub fn review_delta(
+    root: &Path,
+    feature: &str,
+    base: &str,
+    checkpoint: &str,
+    tip: &str,
+) -> Result<ReviewDelta, &'static str> {
+    let stale = "The branch or fork point changed. Refresh Code to compare the current candidate.";
+    let outside = "The checkpoint is outside the current feature history. Read All changes and save a new checkpoint.";
+    if feature.is_empty() || feature.starts_with('.') || feature.contains(['/', '\\']) {
+        return Err(stale);
+    }
+    let branch = branch_of(root, Some(feature))
+        .filter(|b| b.strip_prefix("speccoder/") == Some(feature))
+        .ok_or(stale)?;
+    let git = Git::at(root);
+    let current = || pins(&git, &branch).is_some_and(|(b, t)| b == base && t == tip);
+    if !current() {
+        return Err(stale);
+    }
+    if checkpoint.len() != tip.len()
+        || !checkpoint.bytes().all(|c| c.is_ascii_hexdigit())
+        || !git
+            .local_objects(&["cat-file", "-t", checkpoint])
+            .is_ok_and(|kind| kind == b"commit\n")
+        || git
+            .local_objects(&["merge-base", "--is-ancestor", base, checkpoint])
+            .is_err()
+        || git
+            .local_objects(&["merge-base", "--is-ancestor", checkpoint, tip])
+            .is_err()
+    {
+        return Err(outside);
+    }
+    let (files, patch, cut) = diff_between(&git, checkpoint, tip)
+        .map_err(|_| "Git could not read the committed changes. Refresh Code and try again.")?;
+    if !current() {
+        return Err(stale);
+    }
+    Ok(ReviewDelta {
+        checkpoint: checkpoint.to_owned(),
+        tip: tip.to_owned(),
+        files: files.len(),
+        patch,
+        cut,
+    })
+}
+
+fn diff_between(
+    git: &Git,
+    from: &str,
+    to: &str,
+) -> Result<(Vec<File>, String, bool), crate::git::GitError> {
+    let diff = |format: &[&str]| {
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--ignore-submodules=none",
+            "--submodule=short",
+            "-M",
+        ];
+        args.extend_from_slice(format);
+        args.extend_from_slice(&[from, to, "--"]);
+        git.local_objects(&args)
+    };
+    let files = numstat(&diff(&["--numstat", "-z"])?);
+    let mut patch = String::from_utf8_lossy(&diff(&[])?).into_owned();
+    let cut = patch.len() > PATCH_LIMIT;
+    if cut {
+        patch.truncate(patch.floor_char_boundary(PATCH_LIMIT));
+    }
+    Ok((files, patch, cut))
 }
 
 /// `git diff --numstat -z`: `add\tdel\tpath\0`, or for a rename

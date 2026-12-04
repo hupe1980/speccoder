@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Save a review checkpoint in Code and inspect the edits since that commit, including reversions.
+- Compare a frozen Cargo test or a public shell example on two revisions. Pin a shell example to replay it after the next revision.
+- Open a task commit to inspect its recorded evidence after the branch advances.
+
+### Fixed
+
+- When test authors disagree, Test Review shows both outcomes and rejects stale choices. The chosen outcome reaches the coding agent and the held-out test author.
+
 ## [0.20.0] - 2026-12-03
 
 ### Added

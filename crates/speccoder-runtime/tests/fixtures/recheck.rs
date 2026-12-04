@@ -177,6 +177,8 @@ fn empty_input() {{
     let manifest =
         oracle::manifest_digest([(t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())]);
     let frozen = oracle::Frozen {
+        expectations: Vec::new(),
+        untestable: Vec::new(),
         requirement_sha256: req.digest(),
         wording: format!("{}\n{}", req.title, req.text),
         manifest_sha256: manifest.clone(),

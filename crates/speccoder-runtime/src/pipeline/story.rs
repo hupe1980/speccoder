@@ -613,24 +613,22 @@ pub(crate) fn ensure(
             record,
             files,
             manifest,
+            frozen,
             ..
         }) => {
             notices.push(format!(
                 "acceptance tests frozen at review by {} ({}) for {}: no author call",
                 record.decided.by, record.decided.via, record.requirement
             ));
-            let tests = crate::oracle::load_frozen(e.plane_dir, e.feature, e.key)
-                .map(|f| f.tests)
-                .unwrap_or_default();
-            let contracts = crate::oracle::load(e.plane_dir, e.feature, e.key)
-                .ok()
-                .flatten()
-                .map(|(d, _)| contracts_of(&d.expectations.sample1))
-                .unwrap_or_default();
-            (!tests.is_empty()).then(|| {
-                let by = record.decided.by.clone();
-                (tests, files, contracts, by, Some((*record, manifest)))
-            })
+            let contracts = contracts_of(&frozen.expectations);
+            Some((
+                frozen.tests,
+                files,
+                contracts,
+                frozen.untestable,
+                record.decided.by.clone(),
+                Some((*record, manifest)),
+            ))
         }
         Some(crate::oracle::TaskReuse::Lapsed {
             req,
@@ -675,7 +673,7 @@ pub(crate) fn ensure(
         _ => None,
     };
     let mut spent = None;
-    let (tests, files, contracts, by, reviewed) = match reviewed {
+    let (tests, files, contracts, untestable, by, reviewed) = match reviewed {
         Some(r) => r,
         None => {
             let w = crate::oracle::write_for_run(
@@ -695,6 +693,7 @@ pub(crate) fn ensure(
                 w.tests,
                 w.contents,
                 contracts_of(&w.contracts),
+                w.untestable,
                 "speccoder run".to_owned(),
                 None,
             )
@@ -728,18 +727,11 @@ pub(crate) fn ensure(
     o.usage = spent;
     o.reviewed = reviewed;
     // What its author could not test, and why: shown, never blocking.
-    o.untestable = crate::oracle::load(e.plane_dir, e.feature, e.key)
-        .ok()
-        .flatten()
-        .map(|(d, _)| {
-            d.untestable
-                .sample1
-                .into_iter()
-                .filter(|u| e.scenarios.iter().any(|s| s.id == u.scenario))
-                .map(|u| (u.scenario, u.why))
-                .collect()
-        })
-        .unwrap_or_default();
+    o.untestable = untestable
+        .into_iter()
+        .filter(|u| e.scenarios.iter().any(|s| s.id == u.scenario))
+        .map(|u| (u.scenario, u.why))
+        .collect();
     let now = states(e.project, &o, e.runner);
     o.at_oracle = now.clone();
     let message = commit_message(&o, &now, None, None, None);
@@ -915,7 +907,7 @@ fn contracts_of(e: &[speccoder_core::oracle::Expectation]) -> BTreeMap<String, S
     let mut out = BTreeMap::new();
     for x in e {
         out.entry(x.scenario.clone())
-            .or_insert_with(|| format!("{} → {}", x.given.trim(), x.expect.trim()));
+            .or_insert_with(|| format!("{} → {}", x.given, x.expect));
     }
     out
 }

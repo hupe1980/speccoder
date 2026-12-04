@@ -282,11 +282,11 @@ pub const CATALOG: &[Entry] = &[
         "REVIEW-CHANGED",
         P,
         S::NeedsHuman,
-        "what the approval would freeze changed since it was shown",
-        "What the approval sheet showed changed before the click (another tab asked again, a *Write Tests* finished). Nothing was approved; look again and approve what you see.",
+        "the reviewed draft or approval sheet changed",
+        "Another review action changed the draft or settled the choice. Open Test Review again and inspect the current outcomes or approval sheet.",
         [
             "speccoder review",
-            "→ open the sheet again and approve what it shows"
+            "→ reopen Test Review and decide on the current draft"
         ]
     ),
     entry!(

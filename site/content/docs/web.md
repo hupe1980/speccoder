@@ -125,6 +125,26 @@ Click a card to open the **inspector**:
 - Keys: ↑ ↓ → ← in the tree, typing jumps to a name; ⌘P (Ctrl+P) goes to a file; ⌘F (Ctrl+F) finds in it. A line number links to the line.
 - On a task's diff, `+` beside a line adds a comment; **Send N Comments as a Nudge** sends them as one nudge for the task's next attempt.
 
+Select a task commit and choose **Show recorded evidence** to see its requirement, frozen tests and results. The evidence stays bound to that commit when the branch advances.
+
+#### Resume a review
+
+In **Code → Changes → Review checkpoint**, choose **Save current candidate**. After a revision, **Refresh** shows the net edits since that commit, including reversions. **Move checkpoint here** saves your new place. **All changes** shows the whole feature.
+
+The checkpoint belongs to this project, feature and browser tab. It survives a reload. If the branch history or fork point changes, inspect **All changes** before saving a new checkpoint.
+
+#### Replay a frozen test
+
+In **Code → Changes → All changes → Replay a frozen test**, select an approved test and choose **Compare test results**. Code shows the assertion, revisions, execution counts and any failure location.
+
+Both revisions need the same approved top-level `tests/*.rs` file and a committed `Cargo.lock`. The root package must own the standard integration target. Its approved command must run one test. Each build runs offline with dependencies from its own staged tree. Build scripts, procedural macros and Cargo or toolchain overrides yield **Inconclusive**.
+
+#### Try an example
+
+In **Code → Changes → All changes → Try an example**, enter a scenario and a public input. Speccoder runs each revision’s committed `examples/behavior.sh` twice in fresh offline sandboxes. Only the script is staged. It receives the input as `$1`. Compare its exit status and masked output. A timeout, unstable result or unavailable sandbox yields **Inconclusive**.
+
+Choose **Pin this example**, then **Replay pinned example** after a revision to compare the previous and current candidates. The tab keeps one pin until reload. If the scenario changes, review its wording and pin the example again.
+
 ### Spec & Plan
 
 <figure class="shot"><img class="shot-light" src="../../screenshots/review-light.webp" alt="Reviewing the spec: an open question and approved requirements" width="1440" height="900" loading="lazy" decoding="async"><img class="shot-dark" src="../../screenshots/review-dark.webp" alt="Reviewing the spec: an open question and approved requirements" width="1440" height="900" loading="lazy" decoding="async"></figure>
@@ -132,7 +152,7 @@ Click a card to open the **inspector**:
 - The documents rendered from Markdown (raw HTML never), requirement IDs marked cited or uncited; the side nav holds the outline, a dot per requirement (green: cited; orange: not) and each phase's progress. `[` and `]` step through sections.
 - The spec is **alive**: each user story a card with its priority and its oracle's dots (*2 of 3 green*, *proven*, *holds — never seen red*; a story ticked before its oracle offers **Check This Story**); each acceptance scenario its Given / When / Then steps, its ID and its state — the task that turned it green, *open*, *untested* or *no test yet* (hover: what it must hold). MUST, SHOULD and MAY stand out.
 - **Review**: [review the spec](@/docs/planning.md#review-the-spec) in place: answer questions (**Write In**), **Approve**, **Edit**, **Request Changes**, **Clear**, **Revise the Spec**; *Since the last commit* with **Commit**.
-- **Tests**: [review the tests](@/docs/planning.md#review-the-tests): **Write Tests**, then per test its scenarios, red result, **Reject…**, **Ask Again…**, **Edit**; `Held out: N` (the count only), the strength target, uncovered scenarios. A requirement read two ways shows **A Is Meant**, **B Is Meant**, **Reword…**.
+- **Tests**: [review the tests](@/docs/planning.md#review-the-tests): **Write Tests**, then per test its scenarios, red result, **Reject…**, **Ask Again…**, **Edit**; `Held out: N` (the count only), the strength target, uncovered scenarios. For a requirement read two ways, compare the proposed outcomes and select **Choose A**, **Choose B** or **Reword…**.
 - **Approve and Run** opens a sheet: what approving freezes, then **Ask on Risky Calls**, **Autopilot** (the grants it may hold, none ticked) or **Keep Refining** (keys 1–3). It says why it refuses; Autopilot is disabled without the OS sandbox. **▾** approves without a run.
 
 #### Comments

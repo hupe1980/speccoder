@@ -374,8 +374,7 @@ fn run_one(
     (outcome, left)
 }
 
-/// `22 findings, 22 errors — Requirement 'SR-001' has no task…`: what a
-/// gate's findings say, in one line; `None` without any.
+/// The finding counts and first message for a gate's one-line summary.
 fn summary_of(findings: &[speccoder_core::extensions::SarifFinding]) -> Option<String> {
     let first = findings
         .iter()

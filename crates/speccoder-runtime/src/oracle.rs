@@ -145,6 +145,12 @@ pub struct OracleEntry {
 /// wording, bound to the manifest digest `review.json` names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Frozen {
+    /// Scenario guidance at the time the tests were frozen.
+    #[serde(default)]
+    pub expectations: Vec<Expectation>,
+    /// Scenarios without a test at freeze time.
+    #[serde(default)]
+    pub untestable: Vec<Untestable>,
     /// The wording digest.
     pub requirement_sha256: String,
     /// The wording it was frozen on (title, then text).
@@ -274,7 +280,7 @@ pub fn load_frozen(project_state: &Path, unit: &str, key: &str) -> Option<Frozen
 }
 
 /// The manifest digest of a visible set: `sha256` over its sorted
-/// `path=sha256 argv=[…]` lines — what `review.json` and the tick name.
+/// `path=sha256 argv=[…]` lines. Frozen manifests also bind scenario guidance.
 #[must_use]
 pub fn manifest_digest<'a>(
     tests: impl IntoIterator<Item = (&'a str, &'a str, &'a [String])>,
@@ -292,7 +298,79 @@ pub fn manifest_digest<'a>(
     digest_of(&lines.join("\n"))
 }
 
+// Records predating scenario guidance contain only the visible-test digest.
+fn with_guidance(visible: String, examples: &[Expectation], untestable: &[Untestable]) -> String {
+    if examples.is_empty() && untestable.is_empty() {
+        return visible;
+    }
+    digest_of(&json!([visible, examples, untestable]).to_string())
+}
+
+impl Frozen {
+    /// Digest of the executable set and its approved implementation guidance.
+    pub(crate) fn manifest(&self) -> String {
+        let visible = manifest_digest(
+            self.tests
+                .iter()
+                .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
+        );
+        with_guidance(visible, &self.expectations, &self.untestable)
+    }
+}
+
 impl Draft {
+    fn reading_sheet(&self, unit: &str) -> Option<String> {
+        serde_json::to_string(&(unit, self))
+            .ok()
+            .map(|s| digest_of(&s))
+    }
+
+    /// The chosen example leads the scenario's implementation guidance.
+    /// Keep both authors' original samples intact for review.
+    fn chosen_examples(&self) -> Vec<Expectation> {
+        let mut examples = Vec::new();
+        for a in &self.ambiguities {
+            if let Some(resolution) = &a.resolution {
+                let r = if resolution.reading == Reading::A {
+                    &a.a
+                } else {
+                    &a.b
+                };
+                examples.push(Expectation {
+                    scenario: a.scenario.clone(),
+                    given: r.given.clone(),
+                    expect: r.expect.clone(),
+                });
+            }
+        }
+        examples.extend(
+            self.expectations
+                .sample1
+                .iter()
+                .filter(|e| {
+                    !self.ambiguities.iter().any(|a| {
+                        a.resolution.is_some() && e.scenario == a.scenario && e.given == a.a.given
+                    })
+                })
+                .cloned(),
+        );
+        examples
+    }
+
+    fn chosen_untestable(&self) -> Vec<Untestable> {
+        self.untestable
+            .sample1
+            .iter()
+            .filter(|u| {
+                !self
+                    .ambiguities
+                    .iter()
+                    .any(|a| a.scenario == u.scenario && a.resolution.is_some())
+            })
+            .cloned()
+            .collect()
+    }
+
     /// The tests that can be frozen: red on the checkout's `HEAD`.
     pub fn red(&self) -> impl Iterator<Item = &DraftTest> {
         self.tests.iter().filter(|t| t.red_class.is_red())
@@ -303,10 +381,11 @@ impl Draft {
     pub fn manifest(&self) -> Option<String> {
         let red: Vec<&DraftTest> = self.red().collect();
         (!red.is_empty()).then(|| {
-            manifest_digest(
+            let visible = manifest_digest(
                 red.iter()
                     .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
-            )
+            );
+            with_guidance(visible, &self.chosen_examples(), &self.chosen_untestable())
         })
     }
 
@@ -390,6 +469,7 @@ pub fn view(
 ) -> OracleView {
     let digest = req.digest();
     let mut v = OracleView {
+        reading_sheet: None,
         req: req.key.clone(),
         title: req.title.clone(),
         scenarios: req.scenarios.clone(),
@@ -444,8 +524,11 @@ pub fn view(
             .collect();
         v.discarded.clone_from(&d.discarded);
         v.rejected.clone_from(&d.rejected);
-        v.untestable.clone_from(&d.untestable.sample1);
+        v.untestable = d.chosen_untestable();
         v.ambiguities.clone_from(&d.ambiguities);
+        if d.open_ambiguities().next().is_some() {
+            v.reading_sheet = d.reading_sheet(unit);
+        }
         v.held_out = if cfg.held_out {
             d.held_out.clone()
         } else {
@@ -556,6 +639,10 @@ pub fn view(
         v.frozen_by = Some(rec.decided.by.clone());
         v.frozen_at = Some(rec.decided.at);
     }
+    if matches!(v.state, OracleState::Frozen | OracleState::FrozenElsewhere) {
+        v.reading_sheet = None;
+        v.ambiguities.retain(|a| !a.open());
+    }
     v
 }
 
@@ -605,17 +692,16 @@ pub struct Request<'a> {
     pub scenario: Option<&'a str>,
     /// The reading (reading).
     pub reading: Option<Reading>,
+    /// Displayed draft identity for an interactive reading decision.
+    pub seen: Option<&'a str>,
     /// The reason, comment or content.
     pub text: Option<&'a str>,
 }
 
-impl Request<'_> {
-    /// Whether it calls the test author.
-    #[must_use]
-    pub fn needs_model(&self) -> bool {
-        matches!(self.op, OracleOp::Write | OracleOp::Again)
-            || (self.op == OracleOp::Reading && self.reading == Some(Reading::B))
-    }
+// Open the configured driver only at the point where a valid decision needs an author.
+enum ReviewProvider {
+    Configured,
+    Injected(Option<Arc<dyn ModelProvider>>),
 }
 
 /// Everything an oracle action works with.
@@ -788,29 +874,15 @@ pub fn tests(
             "no state directory (set SPECCODER_STATE_DIR or HOME)",
         );
     };
-    if !request.needs_model() {
-        return tests_with(path, feature, request, via, &state, None, options);
-    }
-    let ctx = match open(path, feature, &state) {
-        Ok(c) => c,
-        Err(r) => return *r,
-    };
-    if let Err(r) = check(&ctx, request) {
-        return *r;
-    }
-    let Some(model) = ctx.model.as_ref() else {
-        return refuse(
-            CommandStatus::ConfigError,
-            "CONFIG",
-            "speccoder.toml has no [model] section: the test author needs a model",
-        );
-    };
-    match substrate::model_config::open_driver(model) {
-        Ok((provider, _)) => {
-            tests_with(path, feature, request, via, &state, Some(provider), options)
-        }
-        Err(e) => substrate::model_config::refused("review", &e),
-    }
+    perform_tests(
+        path,
+        feature,
+        request,
+        via,
+        &state,
+        ReviewProvider::Configured,
+        options,
+    )
 }
 
 /// [`tests`] against `state`, with `provider` for the author calls.
@@ -822,6 +894,26 @@ pub fn tests_with(
     via: Via,
     state: &Path,
     provider: Option<Arc<dyn ModelProvider>>,
+    options: &crate::RunOptions,
+) -> CommandResult {
+    perform_tests(
+        path,
+        feature,
+        request,
+        via,
+        state,
+        ReviewProvider::Injected(provider),
+        options,
+    )
+}
+
+fn perform_tests(
+    path: &Path,
+    feature: Option<&str>,
+    request: &Request<'_>,
+    via: Via,
+    state: &Path,
+    provider: ReviewProvider,
     options: &crate::RunOptions,
 ) -> CommandResult {
     let ctx = match open(path, feature, state) {
@@ -842,7 +934,7 @@ pub fn tests_with(
         OracleOp::Reject => reject(&ctx, &req, request, &who.name),
         OracleOp::Again => again(&ctx, &req, request, &who.name, provider, options),
         OracleOp::Edit => edit(&ctx, &req, request, &who.name),
-        OracleOp::Reading => reading(&ctx, &req, request, &who.name, provider, options),
+        OracleOp::Reading => reading(&ctx, &req, request, (&who.name, via), provider, options),
     };
     match done {
         Ok(message) => {
@@ -1007,15 +1099,28 @@ impl<'a> Author<'a> {
     fn open(
         ctx: &'a Ctx,
         req: &OracleRequirement,
-        provider: Option<Arc<dyn ModelProvider>>,
+        provider: ReviewProvider,
         options: &crate::RunOptions,
     ) -> Result<Self, Box<CommandResult>> {
-        let (Some(provider), Some(model)) = (provider, ctx.model.as_ref()) else {
+        let Some(model) = ctx.model.as_ref() else {
             return Err(Box::new(refuse(
                 CommandStatus::ConfigError,
                 "CONFIG",
                 "the test author needs a model ([model] in speccoder.toml)",
             )));
+        };
+        let provider = match provider {
+            ReviewProvider::Configured => substrate::model_config::open_driver(model)
+                .map(|(driver, _)| driver)
+                .map_err(|e| Box::new(substrate::model_config::refused("review", &e)))?,
+            ReviewProvider::Injected(Some(driver)) => driver,
+            ReviewProvider::Injected(None) => {
+                return Err(Box::new(refuse(
+                    CommandStatus::ConfigError,
+                    "CONFIG",
+                    "The test author needs a model provider.",
+                )));
+            }
         };
         let rt = crate::pipeline::tokio_runtime().map_err(failed)?;
         let plane = rt
@@ -1499,7 +1604,7 @@ fn keep(
 fn write(
     ctx: &Ctx,
     req: &OracleRequirement,
-    provider: Option<Arc<dyn ModelProvider>>,
+    provider: ReviewProvider,
     options: &crate::RunOptions,
 ) -> Outcome {
     let samples = ctx.config.oracle_samples.clamp(1, 2);
@@ -1688,8 +1793,19 @@ fn draft(
         }
     }
     // An amendment keeps the story's sealed set: none is written for it.
-    let (held_out, sealed) = if with_held_out {
-        held_out(ctx, author, bench, req, &tests, options)
+    let (held_out, sealed) = if with_held_out && ctx.config.held_out && !ambiguities.is_empty() {
+        (
+            HeldOutSummary {
+                state: "pending".into(),
+                count: 0,
+                manifest_sha256: None,
+                reason: Some("awaiting_reading".into()),
+                discarded: Vec::new(),
+            },
+            None,
+        )
+    } else if with_held_out {
+        held_out(ctx, author, bench, req, &tests, told, options)
     } else {
         (
             HeldOutSummary {
@@ -1740,6 +1856,7 @@ fn held_out(
     bench: &Bench,
     req: &OracleRequirement,
     tests: &[DraftTest],
+    decisions: &[String],
     options: &crate::RunOptions,
 ) -> (HeldOutSummary, Option<SealedRef>) {
     let summary = |state: &str, reason: Option<&str>| HeldOutSummary {
@@ -1784,7 +1901,7 @@ fn held_out(
             instructions: &author.instructions,
             runner: &bench.runner,
             layout: None,
-            told: &[],
+            told: decisions,
             related: &[],
             oracle: true,
         },
@@ -1924,7 +2041,7 @@ fn rewrite(
     note: String,
     again: Option<(&str, &str)>,
     only: Option<&str>,
-    provider: Option<Arc<dyn ModelProvider>>,
+    provider: ReviewProvider,
     options: &crate::RunOptions,
 ) -> Result<(Draft, Vec<String>), Box<CommandResult>> {
     let author = Author::open(ctx, req, provider, options)?;
@@ -1936,6 +2053,20 @@ fn rewrite(
     let (answer, run, context) = author
         .call(req, &files, &manifest, &told, &[], again, 1, &[])
         .map_err(failed)?;
+    if let Some(scenario) = only {
+        let (stated, _) = expectations(&answer, req).map_err(failed)?;
+        let chosen = d
+            .ambiguities
+            .iter()
+            .find(|a| a.scenario == scenario)
+            .map(|a| &a.b);
+        if !stated.iter().any(|e| {
+            e.scenario == scenario
+                && chosen.is_some_and(|r| r.given == e.given && r.expect == e.expect)
+        }) {
+            return Err(failed("The rewritten tests did not state the selected input and outcome. The choice remains open.".to_owned()));
+        }
+    }
     d.runs.push(run);
     for c in context {
         if !d.context.contains(&c) {
@@ -1969,6 +2100,14 @@ fn rewrite(
                 .unwrap_or_default()
         )));
     }
+    let other_scenarios: Vec<String> = d
+        .tests
+        .iter()
+        .filter(|test| replaced.contains(&test.path))
+        .flat_map(|test| &test.scenarios)
+        .filter(|id| only.is_some_and(|selected| selected != id.as_str()))
+        .cloned()
+        .collect();
     d.tests.retain(|t| !replaced.contains(&t.path));
     contents.retain(|(p, _)| !replaced.contains(p));
     d.discarded.extend(discarded);
@@ -2003,6 +2142,20 @@ fn rewrite(
         contents.push((path.clone(), content));
         written.push(path);
     }
+    if only.is_some() && written.is_empty() {
+        return Err(failed("The replacement did not produce a usable test for the chosen outcome. The choice remains open.".to_owned()));
+    }
+    if let Some(lost) = other_scenarios
+        .iter()
+        .find(|id| !d.tests.iter().any(|test| test.scenarios.contains(id)))
+    {
+        return Err(failed(format!(
+            "The replacement lost coverage for {lost}. The choice remains open."
+        )));
+    }
+    if only.is_some() && ctx.config.held_out && d.open_ambiguities().next().is_none() {
+        (d.held_out, d.sealed) = held_out(ctx, &author, &bench, req, &d.tests, &d.notes, options);
+    }
     store(&ctx.plane_dir, &ctx.feature, &d, &contents).map_err(failed)?;
     Ok((d, written))
 }
@@ -2012,7 +2165,7 @@ fn again(
     req: &OracleRequirement,
     r: &Request<'_>,
     _by: &str,
-    provider: Option<Arc<dyn ModelProvider>>,
+    provider: ReviewProvider,
     options: &crate::RunOptions,
 ) -> Outcome {
     let Some(path) = r.path else {
@@ -2065,8 +2218,8 @@ fn reading(
     ctx: &Ctx,
     req: &OracleRequirement,
     r: &Request<'_>,
-    by: &str,
-    provider: Option<Arc<dyn ModelProvider>>,
+    person: (&str, Via),
+    provider: ReviewProvider,
     options: &crate::RunOptions,
 ) -> Outcome {
     let (Some(scenario), Some(choice)) = (r.scenario, r.reading) else {
@@ -2075,12 +2228,39 @@ fn reading(
         ));
     };
     let (mut d, contents) = existing(ctx, req)?;
+    let (by, via) = person;
+    if (r.seen.is_some() || via != Via::Terminal)
+        && (r.seen.is_none() || d.reading_sheet(&ctx.feature).as_deref() != r.seen)
+    {
+        return Err(Box::new(refuse(
+            CommandStatus::NeedsHuman,
+            "REVIEW-CHANGED",
+            "This test draft changed. Reopen Test Review and compare the current outcomes.",
+        )));
+    }
     let Some(item) = d.ambiguities.iter_mut().find(|a| a.scenario == scenario) else {
         return Err(usage(&format!(
             "{} has no ambiguity on {scenario}",
             req.key
         )));
     };
+    if !item.open() {
+        return Err(Box::new(refuse(
+            CommandStatus::NeedsHuman,
+            "REVIEW-CHANGED",
+            "This choice was already settled. Reopen Test Review.",
+        )));
+    }
+    let selected = if choice == Reading::A {
+        &item.a
+    } else {
+        &item.b
+    };
+    if selected.given.is_empty() && selected.expect.starts_with("untestable: ") {
+        return Err(usage(
+            "This reading has no observable outcome. Reword the scenario and write its tests again.",
+        ));
+    }
     item.resolution = Some(Resolution {
         reading: choice,
         by: by.to_owned(),
@@ -2096,6 +2276,12 @@ fn reading(
             "For {scenario} the person means reading A: given {}, expect {}",
             meant.given, meant.expect
         ));
+        if ctx.config.held_out && d.open_ambiguities().next().is_none() {
+            let author = Author::open(ctx, req, provider, options)?;
+            let bench = Bench::open(ctx)?;
+            (d.held_out, d.sealed) =
+                held_out(ctx, &author, &bench, req, &d.tests, &d.notes, options);
+        }
         store(&ctx.plane_dir, &ctx.feature, &d, &contents).map_err(failed)?;
         return Ok(format!(
             "{scenario} of {}: reading A is meant — the tests stay",
@@ -2115,7 +2301,7 @@ fn reading(
         contents,
         &replaced,
         format!(
-            "For {scenario} the person means reading B: given {}, expect {}",
+            "For {scenario} the person means reading B. Keep the other scenarios covered by any replaced test. Restate this exact given and expected outcome in the rewritten expectations: given {}, expect {}",
             meant.given, meant.expect
         ),
         None,
@@ -2236,6 +2422,8 @@ fn freeze_tests(
     };
     crate::pre_frozen::store(project_state, &record, &f.contents)?;
     let frozen = Frozen {
+        expectations: f.draft.chosen_examples(),
+        untestable: f.draft.chosen_untestable(),
         requirement_sha256: f.draft.requirement.sha256.clone(),
         wording: format!(
             "{}\n{}",
@@ -2464,7 +2652,8 @@ pub(crate) fn write_for_run(
             .cloned()
             .collect();
         if !keep.is_empty() {
-            (draft.held_out, draft.sealed) = held_out(&ctx, &author, &bench, &req, &keep, options);
+            (draft.held_out, draft.sealed) =
+                held_out(&ctx, &author, &bench, &req, &keep, told, options);
         }
     }
     // An amendment's draft is a part: the story's own draft stays.
@@ -2482,8 +2671,8 @@ pub(crate) fn write_for_run(
         return Ok(RunOracle {
             tests: Vec::new(),
             contents: Vec::new(),
-            contracts: draft.expectations.sample1.clone(),
-            untestable: draft.untestable.sample1.clone(),
+            contracts: draft.chosen_examples(),
+            untestable: draft.chosen_untestable(),
             usage: author.spent.borrow().clone(),
         });
     }
@@ -2514,6 +2703,11 @@ pub(crate) fn write_for_run(
     let manifest = manifest_digest(
         keep.iter()
             .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
+    );
+    let manifest = with_guidance(
+        manifest,
+        &draft.chosen_examples(),
+        &draft.chosen_untestable(),
     );
     let paths: Vec<&str> = keep.iter().map(|t| t.path.as_str()).collect();
     let kept_contents: Vec<(String, String)> = contents
@@ -2559,8 +2753,8 @@ pub(crate) fn write_for_run(
             })
             .collect(),
         contents: kept_contents,
-        contracts: draft.expectations.sample1.clone(),
-        untestable: draft.untestable.sample1.clone(),
+        contracts: draft.chosen_examples(),
+        untestable: draft.chosen_untestable(),
         usage: author.spent.borrow().clone(),
     })
 }
@@ -2579,12 +2773,8 @@ pub(crate) fn refreeze(
 ) -> Result<(), String> {
     let mut frozen = load_frozen(project_state, unit, key)
         .ok_or_else(|| format!("{key} has no frozen oracle here"))?;
-    frozen.manifest_sha256 = manifest_digest(
-        tests
-            .iter()
-            .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
-    );
     frozen.tests = tests;
+    frozen.manifest_sha256 = frozen.manifest();
     let text = serde_json::to_string_pretty(&frozen).map_err(|e| e.to_string())?;
     write_atomic(&dir(project_state, unit, key).join("frozen.json"), &text)
 }
@@ -2600,6 +2790,8 @@ pub(crate) enum TaskReuse {
         files: Vec<(String, String)>,
         /// Each test with its command.
         tests: Vec<crate::pipeline::ReusedTest>,
+        /// The verified snapshot read for this decision.
+        frozen: Box<Frozen>,
         /// The manifest digest the tick names.
         manifest: String,
     },
@@ -2716,12 +2908,7 @@ pub(crate) fn for_task(
             req.key
         )));
     };
-    let manifest = manifest_digest(
-        frozen
-            .tests
-            .iter()
-            .map(|t| (t.path.as_str(), t.sha256.as_str(), t.argv.as_slice())),
-    );
+    let manifest = frozen.manifest();
     let same_files = frozen.tests.len() == record.visible.len()
         && frozen.tests.iter().all(|t| {
             record
@@ -2770,6 +2957,7 @@ pub(crate) fn for_task(
         .collect();
     Some(TaskReuse::Ready {
         record: Box::new(record),
+        frozen: Box::new(frozen),
         files,
         tests,
         manifest,

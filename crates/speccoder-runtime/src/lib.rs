@@ -14,6 +14,7 @@ pub mod ask;
 pub mod attempts;
 pub mod attest;
 pub mod aws;
+pub mod behavior;
 pub mod bench;
 pub mod bug;
 pub mod claims;

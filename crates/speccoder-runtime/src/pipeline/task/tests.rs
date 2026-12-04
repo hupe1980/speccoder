@@ -591,6 +591,7 @@ pub(super) fn first(
             files,
             tests,
             manifest,
+            ..
         } = reuse
         else {
             return Err(Box::new(fail(

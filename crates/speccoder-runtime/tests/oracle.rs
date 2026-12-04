@@ -143,6 +143,7 @@ fn request<'a>(req: &'a str, op: OracleOp) -> Request<'a> {
         path: None,
         scenario: None,
         reading: None,
+        seen: None,
         text: None,
     }
 }
@@ -370,6 +371,8 @@ fn us2_disagreeing_authors_block_approve_and_run_until_a_reading_is_chosen() {
     let v = us1(&res);
     assert_eq!(v.state, OracleState::Ambiguous);
     assert_eq!(v.ambiguities.len(), 1, "{:?}", v.ambiguities);
+    assert_eq!(v.held_out.state, "pending");
+    assert_eq!(f.asked().len(), 2);
     let a = &v.ambiguities[0];
     assert_eq!(a.scenario, "US1-2");
     assert_eq!(
@@ -441,16 +444,49 @@ fn us2_disagreeing_authors_block_approve_and_run_until_a_reading_is_chosen() {
     let mut req = request("US1", OracleOp::Reading);
     req.scenario = Some("US1-2");
     req.reading = Some(Reading::A);
+    // 141-outcome-choice/SR-001. A stale card cannot dispatch a model call.
+    let edited = format!("{}\n", v.tests[0].content);
+    let mut edit = request("US1", OracleOp::Edit);
+    edit.path = Some(&v.tests[0].path);
+    edit.text = Some(&edited);
+    let changed = tests_with(
+        r.path(),
+        None,
+        &edit,
+        Via::Terminal,
+        state.path(),
+        None,
+        &RunOptions::default(),
+    );
+    let current = us1(&changed);
+    assert_ne!(current.reading_sheet, v.reading_sheet);
+    req.seen = v.reading_sheet.as_deref();
+    let apply = |req: &Request<'_>| {
+        tests_with(
+            r.path(),
+            None,
+            req,
+            Via::Web,
+            state.path(),
+            Some(d.clone()),
+            &RunOptions::default(),
+        )
+    };
+    assert_eq!(code(&apply(&req)), Some("REVIEW-CHANGED"));
+    assert_eq!(f.asked().len(), 2);
+    req.seen = current.reading_sheet.as_deref();
     let res = tests_with(
         r.path(),
         None,
         &req,
         Via::Web,
         state.path(),
-        None,
+        Some(d.clone()),
         &RunOptions::default(),
     );
     assert_eq!(res.status(), CommandStatus::Ok, "{}", res.message());
+    assert_eq!(code(&apply(&req)), Some("REVIEW-CHANGED"));
+    assert_eq!(f.asked().len(), 3);
     let v = us1(&speccoder_runtime::review::report_in(
         r.path(),
         None,
@@ -468,11 +504,23 @@ fn us2_reading_b_writes_the_scenario_s_tests_again() {
     let (f, d) = fake();
     f.will_structure(answer(standard(), "refused"));
     f.will_structure(answer(standard(), "an error message"));
-    f.will_structure(held_out("fn login"));
-    assert_eq!(
-        write(r.path(), state.path(), d.clone()).status(),
-        CommandStatus::Ok
+    let draft = us1(&write(r.path(), state.path(), d.clone()));
+    let mut req = request("US1", OracleOp::Reading);
+    req.scenario = Some("US1-2");
+    req.seen = draft.reading_sheet.as_deref();
+    req.reading = Some(Reading::B);
+    // An author that repeats A leaves the draft and the choice intact.
+    f.will_structure(answer(standard(), "refused"));
+    let wrong = tests_with(
+        r.path(),
+        None,
+        &req,
+        Via::Web,
+        state.path(),
+        Some(d.clone()),
+        &RunOptions::default(),
     );
+    assert_eq!(code(&wrong), Some("ORACLE-AUTHOR-FAILED"));
     f.will_structure(answer(
         vec![file(
             "tests/acceptance_us1_error.txt",
@@ -481,16 +529,14 @@ fn us2_reading_b_writes_the_scenario_s_tests_again() {
         )],
         "an error message",
     ));
-    let mut req = request("US1", OracleOp::Reading);
-    req.scenario = Some("US1-2");
-    req.reading = Some(Reading::B);
+    f.will_structure(held_out("fn login"));
     let res = tests_with(
         r.path(),
         None,
         &req,
         Via::Web,
         state.path(),
-        Some(d),
+        Some(d.clone()),
         &RunOptions::default(),
     );
     assert_eq!(res.status(), CommandStatus::Ok, "{}", res.message());
@@ -509,6 +555,67 @@ fn us2_reading_b_writes_the_scenario_s_tests_again() {
         ]
     );
     assert!(v.tests[1].red);
+    // 141-outcome-choice/SR-003. Resolve B, freeze, then implement through the ordinary run.
+    let before_implementation = f.asked().len();
+    write_lib(
+        &f,
+        "implement",
+        "pub fn ok() {}\npub fn login() {}\npub fn refuse() {}\n",
+    );
+    let run = speccoder_runtime::review::approve_and_run(
+        r.path(),
+        None,
+        RunMode::Ask,
+        &[],
+        sheet_of(r.path(), state.path()).as_deref(),
+        Via::Web,
+        Some(state.path()),
+        Some(d),
+        &one_task(),
+    );
+    let Some(CommandData::Feature(feature)) = run.data() else {
+        panic!("{}", run.message())
+    };
+    let attempt = &feature.attempts[0];
+    assert_eq!(
+        attempt.verdict,
+        Some(speccoder_core::verify::Verdict::Verified),
+        "{}",
+        run.message()
+    );
+    let prompts = f.asked()[before_implementation..]
+        .iter()
+        .map(|call| serde_json::to_string(&call.prompt).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(prompts.contains("an empty password → an error message"));
+    assert!(!prompts.contains("an empty password → refused"));
+    assert_no_held_out(&prompts);
+    let log = git(Path::new(&attempt.worktree), &["log", "--format=%B"]);
+    assert!(
+        log.contains("an empty password → an error message"),
+        "{log}"
+    );
+    assert!(!log.contains("an empty password → refused"));
+    let plane = speccoder_runtime::worktree::project_state_dir(state.path(), r.path());
+    let (source, _) = speccoder_runtime::oracle::load(&plane, "001-graph", "US1")
+        .unwrap()
+        .unwrap();
+    assert!(
+        source
+            .expectations
+            .sample1
+            .iter()
+            .any(|e| e.expect == "refused")
+    );
+    let frozen = speccoder_runtime::oracle::load_frozen(&plane, "001-graph", "US1").unwrap();
+    assert!(
+        frozen
+            .expectations
+            .iter()
+            .any(|e| e.scenario == "US1-1" && e.expect == "a login function")
+    );
+    assert_no_held_out(&serde_json::to_string(&run).unwrap());
 }
 
 #[test]
@@ -781,6 +888,15 @@ fn us4_a_tampered_frozen_test_stops_the_task_and_a_lapse_or_missing_set_authors(
         res.message()
     );
     assert!(frozen.join("record.json").exists());
+    // 141-outcome-choice/SR-003. Changing just the guidance invalidates approval too.
+    let snapshot = speccoder_runtime::oracle::dir(&plane, "001-graph", "US1").join("frozen.json");
+    let original = fs::read(&snapshot).unwrap();
+    let mut changed: Value = serde_json::from_slice(&original).unwrap();
+    changed["expectations"][0]["expect"] = json!("silently discard the input");
+    fs::write(&snapshot, serde_json::to_vec(&changed).unwrap()).unwrap();
+    let run = speccoder_runtime::run_with(r.path(), None, "T005", state.path(), d.clone(), None);
+    assert_eq!(code(&run), Some("ORACLE-TAMPERED"), "{}", run.message());
+    fs::write(snapshot, original).unwrap();
     // Tampered: the task stops, nothing is ticked.
     fs::write(
         frozen.join("files/tests/acceptance_us1_login.txt"),
@@ -1691,6 +1807,7 @@ fn a_frozen_card_shows_the_frozen_set_not_a_draft_changed_since() {
         "sha256:{}",
         speccoder_runtime::integrity::sha256_hex(changed.as_bytes())
     );
+    draft.ambiguities = serde_json::from_value(json!([{"scenario":"US1-2","a":{"given":"empty","expect":"error"},"b":{"given":"empty","expect":"retry"},"resolution":null}])).unwrap();
     contents[0].1 = changed.to_owned();
     speccoder_runtime::oracle::store(&plane, "001-graph", &draft, &contents).unwrap();
     let v = us1(&speccoder_runtime::review::report_in(
@@ -1701,6 +1818,7 @@ fn a_frozen_card_shows_the_frozen_set_not_a_draft_changed_since() {
     assert_eq!(v.state, OracleState::Frozen);
     assert_eq!(v.tests.len(), 1);
     assert_eq!(v.tests[0].content, "checks fn login\n", "{v:?}");
+    assert!(v.reading_sheet.is_none() && v.ambiguities.is_empty());
     assert_eq!(v.held_out.count, 1);
 }
 

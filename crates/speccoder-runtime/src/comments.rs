@@ -1170,6 +1170,7 @@ pub fn send_with(
                 path: Some(test),
                 scenario: None,
                 reading: None,
+                seen: None,
                 text: Some(&text),
             },
             via,

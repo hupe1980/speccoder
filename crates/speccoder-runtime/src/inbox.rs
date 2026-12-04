@@ -992,37 +992,7 @@ fn of_feature(path: &Path, feature: &str, state: Option<&Path>, several: bool) -
                 Vec::new()
             }
         };
-        if let Some((req, scenario)) = ambiguous.first() {
-            let mut a = action(
-                "review",
-                "reading A is meant",
-                "the first author's tests stay",
-                flag(format!(
-                    "speccoder review tests {req} --reading A {scenario}"
-                )),
-            );
-            a = a.with_run(Runnable::OracleTests {
-                req: req.clone(),
-                op: speccoder_core::oracle::OracleOp::Reading,
-                path: None,
-                scenario: Some(scenario.clone()),
-                reading: Some(speccoder_core::oracle::Reading::A),
-            });
-            let mut b = action(
-                "review",
-                "reading B is meant",
-                "its tests are written again with that reading",
-                flag(format!(
-                    "speccoder review tests {req} --reading B {scenario}"
-                )),
-            );
-            b = b.with_run(Runnable::OracleTests {
-                req: req.clone(),
-                op: speccoder_core::oracle::OracleOp::Reading,
-                path: None,
-                scenario: Some(scenario.clone()),
-                reading: Some(speccoder_core::oracle::Reading::B),
-            });
+        if !ambiguous.is_empty() {
             out.push(item(
                 "ambiguous",
                 None,
@@ -1037,7 +1007,12 @@ fn of_feature(path: &Path, feature: &str, state: Option<&Path>, several: bool) -
                     .collect::<Vec<_>>()
                     .join(", ")
                     + " — Approve and Run waits until you choose a reading or reword",
-                vec![a, b],
+                vec![action(
+                    "review",
+                    "compare the outcomes",
+                    "choose the intended behavior in Test Review",
+                    flag("speccoder review".to_owned()),
+                )],
             ));
         }
         if t.open + t.lapsed > 0 {

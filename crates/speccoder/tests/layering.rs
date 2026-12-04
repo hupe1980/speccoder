@@ -746,6 +746,14 @@ const WRITES_WITHOUT_A_KIND: &[(&str, &str)] = &[
         "a body, not a write: one model call proposes, the field's own action writes what the person accepts",
     ),
     (
+        "compare_behavior",
+        "runs a public example in disposable offline scratch directories and returns an observation to the tab",
+    ),
+    (
+        "replay_native",
+        "runs a reviewed assertion in disposable offline builds and returns observations to the tab",
+    ),
+    (
         "shape_check",
         "a body, not a write: the writing check, no model",
     ),

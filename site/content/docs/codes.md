@@ -34,7 +34,7 @@ Every result that is not plainly `ok` names a code — `error[CODE]`, `stopped[C
 | [`ORACLE-AUTHOR-FAILED`](#oracle-author-failed) | error | 21 | the test author could not write the tests |
 | [`ORACLE-TAMPERED`](#oracle-tampered) | stop | 23 | a frozen test no longer matches what was frozen |
 | [`ORACLE-FROZEN`](#oracle-frozen) | error | 2 | the requirement's tests are frozen with the approval |
-| [`REVIEW-CHANGED`](#review-changed) | stop | 23 | what the approval would freeze changed since it was shown |
+| [`REVIEW-CHANGED`](#review-changed) | stop | 23 | the reviewed draft or approval sheet changed |
 | [`REVIEW-UNREADABLE`](#review-unreadable) | stop | 23 | the review record cannot be read |
 | [`RUN-ACTIVE`](#run-active) | error | 14 | a run is active for this project |
 | [`AUTOPILOT-NEEDS-GRANT-OBJECTS`](#autopilot-needs-grant-objects) | error | 13 | autopilot needs object-bound grants |
@@ -364,12 +364,12 @@ The requirement's tests are frozen with the approval.
 
 ### REVIEW-CHANGED
 
-What the approval would freeze changed since it was shown.
+The reviewed draft or approval sheet changed.
 
-What the approval sheet showed changed before the click (another tab asked again, a *Write Tests* finished). Nothing was approved; look again and approve what you see.
+Another review action changed the draft or settled the choice. Open Test Review again and inspect the current outcomes or approval sheet.
 
 - `speccoder review`
-- Open the sheet again and approve what it shows
+- Reopen Test Review and decide on the current draft
 
 ### REVIEW-UNREADABLE
 

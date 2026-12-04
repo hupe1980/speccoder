@@ -351,6 +351,20 @@ fn without_a_key_the_tick_stands_and_the_statements_are_unsigned() {
     let text = data.to_string();
     assert!(text.contains("\"source\":\"recorded\""), "{text}");
     assert!(!text.contains("\"source\":\"signed\""), "{text}");
+
+    // 138-review-evidence/SR-002
+    let at = |commit: &str, task: &str| {
+        speccoder_runtime::service::tour::at_commit(r.path(), &rep.feature, task, commit)
+    };
+    let commit = rep.commit.as_deref().unwrap();
+    assert_eq!(at(commit, &rep.task).status(), CommandStatus::Ok);
+    assert!(at(&commit[..10], &rep.task).data().is_none());
+    assert!(at(commit, "another-task").data().is_none());
+    assert!(
+        at(&git(r.path(), &["rev-parse", "HEAD"]), &rep.task)
+            .data()
+            .is_none()
+    );
 }
 
 #[test]

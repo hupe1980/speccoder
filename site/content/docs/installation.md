@@ -53,11 +53,11 @@ Without it, `speccoder ui` serves the same page to your browser.
 
 ## Verify a download
 
-Every release lists `SHA256SUMS` and carries a [build-provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) for each archive, naming the repository, `.github/workflows/release.yml`, the tag and the commit:
+Download the macOS archive and `SHA256SUMS` to an empty directory. Check its checksum and [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations). The attestation identifies the workflow, tag and commit.
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing
-gh attestation verify speccoder-0.19.1-aarch64-apple-darwin.tar.gz --repo hupe1980/speccoder
+gh attestation verify speccoder-*-aarch64-apple-darwin.tar.gz --repo hupe1980/speccoder
 ```
 
 ## The branch check

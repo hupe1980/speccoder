@@ -928,6 +928,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "seen": {
+              "description": "The draft identity displayed by the interactive reviewer.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

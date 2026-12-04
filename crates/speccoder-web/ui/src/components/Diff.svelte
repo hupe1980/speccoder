@@ -46,9 +46,11 @@
     let cur: File | null = null;
     let o = 0;
     let n = 0;
+    let inHunk = false;
     for (const line of patch.split("\n")) {
       if (line.startsWith("diff --git ")) {
         cur = { name: line.split(" b/").pop() ?? line, status: "modified", lines: [], add: 0, del: 0 };
+        inHunk = false;
         files.push(cur);
         continue;
       }
@@ -59,8 +61,10 @@
       if (line.startsWith("new file")) cur.status = "added";
       else if (line.startsWith("deleted file")) cur.status = "deleted";
       else if (line.startsWith("rename to ")) { cur.status = "renamed"; cur.name = line.slice(10); }
-      else if (line.startsWith("index ") || line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("similarity") || line.startsWith("rename from") || /^(old|new) mode/.test(line)) continue;
+      else if (line.startsWith("index ") || (!inHunk && (line.startsWith("--- ") || line.startsWith("+++ "))) || line.startsWith("similarity")) continue;
+      else if (/^(old|new) mode |^Binary files |^rename from /.test(line)) cur.lines.push({ kind: "note", text: line, old: null, new: null });
       else if (line.startsWith("@@")) {
+        inHunk = true;
         const m = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
         o = m ? Number(m[1]) : 0;
         n = m ? Number(m[2]) : 0;
@@ -68,7 +72,7 @@
       } else if (line.startsWith("+")) { cur.lines.push({ kind: "add", text: line.slice(1), old: null, new: n++ }); cur.add++; }
       else if (line.startsWith("-")) { cur.lines.push({ kind: "del", text: line.slice(1), old: o++, new: null }); cur.del++; }
       else if (line.startsWith("\\")) cur.lines.push({ kind: "note", text: line.slice(2), old: null, new: null });
-      else if (line.length || cur.lines.length) cur.lines.push({ kind: "ctx", text: line.slice(1), old: o++, new: n++ });
+      else if (line.startsWith(" ")) cur.lines.push({ kind: "ctx", text: line.slice(1), old: o++, new: n++ });
     }
     // The commit header: "<hash> <subject>", a blank line, the body (trailers).
     const [first = "", , ...body] = head;

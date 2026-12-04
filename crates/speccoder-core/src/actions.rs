@@ -258,6 +258,9 @@ pub enum Runnable {
         scenario: Option<String>,
         /// The reading meant (reading).
         reading: Option<crate::oracle::Reading>,
+        /// The draft identity displayed by the interactive reviewer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen: Option<String>,
     },
     /// Approve every approvable decision line, freeze the written tests and
     /// start the feature's run, asking or on autopilot.
@@ -955,6 +958,7 @@ impl ActionKind {
                 path: None,
                 scenario: None,
                 reading: None,
+                seen: None,
             },
             Self::ApproveAndRun => Runnable::ApproveAndRun {
                 mode: crate::oracle::RunMode::Ask,

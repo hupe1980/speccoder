@@ -136,13 +136,13 @@ speccoder review tests US1 --edit tests/a.rs --from my_test.rs   # your content,
 speccoder review tests US1 --reading A US1-2             # which reading of a scenario is meant
 ```
 
-`--write` calls the test author `[review] oracle_samples` times (1 or 2, default 2), independently, and compares what each says it asserts per scenario. The first author's tests are red-checked on `HEAD` in a scratch worktree, in the OS sandbox (without it: `SANDBOX-UNAVAILABLE`): each test alone, by its own command, first without its file, then twice with it. With `[acceptance] held_out` on, a [held-out set](@/docs/evidence.md#held-out-tests) is written and sealed; you see its count and digest only.
+`--write` calls the test author `[review] oracle_samples` times (1 or 2, default 2), independently, and compares what each says it asserts per scenario. The first author's tests are red-checked on `HEAD` in a scratch worktree, in the OS sandbox (without it: `SANDBOX-UNAVAILABLE`): each test alone, by its own command, first without its file, then twice with it. With `[acceptance] held_out` on, a [held-out set](@/docs/evidence.md#held-out-tests) is written and sealed once all open readings are settled. You see its count and digest.
 
 - Every test must cite a scenario of its requirement; one that cites none is discarded and listed.
 - Only a test that is **red** now, on an assertion or an absent symbol, can be frozen; one that already passes is shown as *no evidence*. A test whose command another test shares, or whose command is red without the file, is discarded and listed.
 - With two samples, expectations that cannot be read or that name an unknown scenario fail the call (`ORACLE-AUTHOR-FAILED`).
-- Rejection reasons, comments and chosen readings are told to every later author call for that requirement.
-- **Ambiguous.** When the two authors state the same given with different outcomes (or one finds it untestable), the requirement is *read two ways*: Approve and Run and a gated run wait (`REVIEW-AMBIGUOUS`) until you choose a reading (B rewrites that scenario's tests) or reword it.
+- Visible test authors receive the requirement’s prior rejection reasons, comments and chosen readings.
+- **Ambiguous.** When the two authors state the same given with different outcomes (or one finds it untestable), the requirement is *read two ways*: Approve and Run and a gated run wait (`REVIEW-AMBIGUOUS`) until you choose an observable outcome or reword the scenario. **Choose A** keeps the draft tests. **Choose B** rewrites tests citing that scenario. Approval freezes the chosen example for implementation. If another reviewer changes the draft, reopen Test Review.
 - A quick change or a bug writes no tests here (`REVIEW-TESTS-OWN-PIPELINE`); on a bug unit the Tests tab lists its confirmed reproductions, read only.
 
 ### Approve and Run

@@ -46,7 +46,7 @@ sources = ["crates/speccoder-web/ui/src/components/Board.svelte"]
 
 [screenshots.code]
 shot = "site/static/screenshots/code-*.webp"
-sources = ["crates/speccoder-web/ui/src/components/CodeView.svelte"]
+sources = ["crates/speccoder-web/ui/src/components/CodeView.svelte", "crates/speccoder-web/ui/src/components/Diff.svelte", "crates/speccoder-web/ui/src/components/ReviewCheckpoint.svelte", "crates/speccoder-web/ui/src/components/BehaviorDiff.svelte", "crates/speccoder-web/ui/src/components/NativeReplay.svelte"]
 
 [screenshots.drawer]
 shot = "site/static/screenshots/drawer-*.webp"
@@ -78,7 +78,7 @@ sources = ["crates/speccoder-web/ui/src/components/ReportView.svelte"]
 
 [screenshots.review]
 shot = "site/static/screenshots/review-*.webp"
-sources = ["crates/speccoder-web/ui/src/components/ReviewCards.svelte"]
+sources = ["crates/speccoder-web/ui/src/components/ReviewCards.svelte", "crates/speccoder-web/ui/src/components/OracleTests.svelte"]
 
 [screenshots.thread]
 shot = "site/static/screenshots/thread-*.webp"

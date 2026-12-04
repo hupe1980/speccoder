@@ -189,7 +189,7 @@ pub struct OracleRejected {
 /// state and a digest — never a path or a line of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct HeldOutSummary {
-    /// `kept`, `absent` or `off` (`[acceptance] held_out = false`).
+    /// `pending` while the owner chooses a reading, then `kept`, `absent` or `off`.
     pub state: String,
     /// Tests kept.
     pub count: usize,
@@ -245,6 +245,9 @@ impl OracleState {
 /// One requirement's oracle in the review: everything the Tests card shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct OracleView {
+    /// Identity of the open draft shown to the person choosing an outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_sheet: Option<String>,
     /// The requirement (`US1`).
     pub req: String,
     /// Its title.
@@ -627,13 +630,39 @@ impl CodeComment {
 }
 
 /// The deterministic ambiguity rule: words compared after trimming,
-/// collapsing whitespace and lowercasing.
+/// collapsing whitespace and lowercasing prose. Double-quoted and backtick literals are exact.
 #[must_use]
 pub fn normalise(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
+    let mut result = String::new();
+    let mut quote = None;
+    let mut escape = false;
+    let mut space = false;
+    for c in text.chars() {
+        if let Some(delimiter) = quote {
+            result.push(c);
+            if escape {
+                escape = false;
+            } else if c == '\\' {
+                escape = true;
+            } else if c == delimiter {
+                quote = None;
+            }
+        } else if c.is_whitespace() {
+            space = !result.is_empty();
+        } else {
+            if space {
+                result.push(' ');
+                space = false;
+            }
+            if matches!(c, '"' | '`') {
+                quote = Some(c);
+                result.push(c);
+            } else {
+                result.extend(c.to_lowercase());
+            }
+        }
+    }
+    result
 }
 
 /// Where two authors' stated expectations disagree: for a scenario, the
@@ -701,6 +730,13 @@ mod tests {
     }
 
     #[test]
+    fn prose_folds_but_quoted_input_and_output_stay_exact() {
+        assert_eq!(normalise("  User   SAID  `A  b`  "), "user said `A  b`");
+        assert_ne!(normalise(r#"return "OK""#), normalise(r#"Return "ok""#));
+        assert_ne!(normalise(r#"type "a  b""#), normalise(r#"type "a b""#));
+    }
+
+    #[test]
     fn the_same_given_with_another_outcome_is_ambiguous() {
         let a = [
             e("US1-1", "name Ada", "Hello, Ada!"),
@@ -760,6 +796,7 @@ mod tests {
     #[test]
     fn the_sheet_says_what_approval_freezes() {
         let mut v = OracleView {
+            reading_sheet: None,
             req: "US1".to_owned(),
             title: "Greet".to_owned(),
             scenarios: Vec::new(),

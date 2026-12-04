@@ -34,7 +34,7 @@ speccoder works from the spec and shows what each change proved.
 
 - **Verification.** Frozen tests exercise the acceptance examples. The verdict records which scenarios turned green, whether your checks regressed and whether the diff weakened tests.
 - **Isolation.** Code changes run in a dedicated worktree. You review tool requests and changes to trusted agent files. [Sandbox and permissions](https://hupe1980.github.io/speccoder/docs/security/)
-- **Review.** Inspect the task, diff and evidence together. With signing configured, reviewers can verify the branch offline or in a pull request. [Evidence verification](https://hupe1980.github.io/speccoder/docs/verifier/)
+- **Review.** Choose the expected outcome before coding. When an agent revises a patch, compare it with your saved checkpoint and replay a public example or a frozen Cargo test. [Review in Code](https://hupe1980.github.io/speccoder/docs/web/#resume-a-review)
 - **Providers.** Use Anthropic, OpenAI, Amazon Bedrock, an OpenAI-compatible server or an external coding agent. [Configuration](https://hupe1980.github.io/speccoder/docs/configuration/)
 
 ## 🚀 Quickstart

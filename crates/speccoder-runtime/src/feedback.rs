@@ -15,7 +15,7 @@ use speccoder_core::{CommandData, CommandResult, CommandStatus};
 
 mod conversation;
 mod recheck;
-mod recheck_runner;
+pub(crate) mod recheck_runner;
 pub use conversation::{ReplyInput, bind, reply, thread};
 pub use recheck::recheck;
 pub(crate) use recheck::recheck_with_cancel;

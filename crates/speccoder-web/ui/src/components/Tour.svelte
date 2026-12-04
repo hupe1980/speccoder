@@ -7,7 +7,7 @@
   import type { EvidenceTour } from "../lib/schema.gen";
   import Code from "./Code.svelte";
 
-  let { feature, task }: { feature: string | undefined; task: string } = $props();
+  let { feature, task, expectedCommit }: { feature: string | undefined; task: string; expectedCommit?: string } = $props();
   const tourOf = latest();
   let tour = $state<EvidenceTour | null>(null);
   let error = $state<string | null>(null);
@@ -16,7 +16,7 @@
     tour = null;
     error = null;
     tourOf(
-      get<{ data?: EvidenceTour; message?: string; error?: string }>(`/api/tour${q({ feature, task })}`),
+      get<{ data?: EvidenceTour; message?: string; error?: string }>(`/api/tour${q({ feature, task, commit: expectedCommit })}`),
       (r) => {
         if (r.data) tour = r.data;
         else error = r.error ?? r.message ?? "no tour";
@@ -43,6 +43,8 @@
   <p class="muted small">{error}</p>
 {:else if !tour}
   <p class="muted small">Reading the evidence…</p>
+{:else if expectedCommit && (tour.commit !== expectedCommit || tour.task !== task || tour.feature !== feature)}
+  <p role="status">No matching task evidence for this commit.</p>
 {:else}
   <ol class="tour" aria-label="Evidence tour of {tour.task}">
     {#each tour.steps as s (s.kind)}

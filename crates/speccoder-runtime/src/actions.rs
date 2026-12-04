@@ -1248,6 +1248,7 @@ pub fn perform_in(
             path,
             scenario,
             reading,
+            seen,
         } => crate::oracle::tests(
             root,
             feature,
@@ -1257,6 +1258,7 @@ pub fn perform_in(
                 path: path.as_deref(),
                 scenario: scenario.as_deref(),
                 reading: *reading,
+                seen: seen.as_deref(),
                 text: d.input.filter(|t| !t.trim().is_empty()),
             },
             via,

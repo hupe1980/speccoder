@@ -88,7 +88,7 @@ impl Tools {
             std::env::consts::OS,
             std::env::consts::ARCH,
             env!("CARGO_PKG_VERSION"),
-            "recheck-cargo-1:isolated-home:network-off:read-only-sources",
+            "recheck-cargo-2:isolated-home:network-off:read-only-sources",
             BUDGET.as_secs(),
         ))?;
         Ok(Self {
@@ -100,7 +100,12 @@ impl Tools {
     }
 }
 
-fn validate_graph(data: &[u8], app: &Path, dep: &Path, o: &Origin) -> Result<(), String> {
+fn validate_graph(
+    data: &[u8],
+    app: &Path,
+    path_and_target: (&str, &str),
+    peer: Option<(&Path, &Origin)>,
+) -> Result<(), String> {
     let v: Value =
         serde_json::from_slice(data).map_err(|_| "Cargo did not return valid offline metadata")?;
     let list = |v: &Value| {
@@ -116,7 +121,9 @@ fn validate_graph(data: &[u8], app: &Path, dep: &Path, o: &Origin) -> Result<(),
             .as_str()
             .ok_or("missing resolved package manifest")?;
         let path = canonical(Path::new(manifest))?;
-        if !p["source"].is_null() || !(path.starts_with(app) || path.starts_with(dep)) {
+        if !p["source"].is_null()
+            || !(path.starts_with(app) || peer.is_some_and(|(dep, _)| path.starts_with(dep)))
+        {
             return Err("dependency resolves outside the staged trees".into());
         }
         let text =
@@ -152,10 +159,12 @@ fn validate_graph(data: &[u8], app: &Path, dep: &Path, o: &Origin) -> Result<(),
         }
         let id = p["id"].as_str().ok_or("missing Cargo package ID")?;
         if path == app.join("Cargo.toml") {
+            let (test_path, target) = path_and_target;
             if !ts.iter().any(|t| {
                 t["src_path"]
                     .as_str()
-                    .is_some_and(|p| Path::new(p) == app.join(&o.test_path))
+                    .is_some_and(|p| Path::new(p) == app.join(test_path))
+                    && t["name"].as_str() == Some(target)
                     && t["kind"]
                         .as_array()
                         .is_some_and(|k| k.iter().any(|s| s == "test"))
@@ -164,11 +173,20 @@ fn validate_graph(data: &[u8], app: &Path, dep: &Path, o: &Origin) -> Result<(),
             }
             root_id = Some(id);
         }
-        if path == dep.join("Cargo.toml") && p["name"] == o.package {
+        if peer.is_some_and(|(dep, o)| path == dep.join("Cargo.toml") && p["name"] == o.package) {
             dep_id = Some(id);
         }
     }
     let a = root_id.ok_or("Cargo did not resolve the staged consumer package")?;
+    if v["workspace_default_members"]
+        .as_array()
+        .is_none_or(|members| members.len() != 1 || members[0] != a)
+    {
+        return Err("Cargo must select the staged root package alone".into());
+    }
+    let Some((_, o)) = peer else {
+        return Ok(());
+    };
     let b = dep_id.ok_or("Cargo did not resolve the selected staged producer package")?;
     let name = o.selection.dependency.replace('-', "_");
     let node = v["resolve"]["nodes"]
@@ -191,6 +209,21 @@ pub(super) fn graph(
     o: &Origin,
     app: &Path,
     dep: &Path,
+    work: &Path,
+) -> Result<(Runner, Vec<(String, String)>), String> {
+    let target = Path::new(&o.test_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("invalid frozen target")?;
+    graph_for(j, tools, (&o.test_path, target), app, Some((dep, o)), work)
+}
+
+pub(super) fn graph_for(
+    j: &Job,
+    tools: &Tools,
+    path_and_target: (&str, &str),
+    app: &Path,
+    peer: Option<(&Path, &Origin)>,
     work: &Path,
 ) -> Result<(Runner, Vec<(String, String)>), String> {
     fs::create_dir(work).map_err(|_| "private build output is unavailable")?;
@@ -227,7 +260,6 @@ pub(super) fn graph(
     .collect();
     readable.extend([
         app.to_owned(),
-        dep.to_owned(),
         canonical(work)?,
         tools
             .bin
@@ -235,6 +267,9 @@ pub(super) fn graph(
             .ok_or("toolchain root missing")?
             .to_owned(),
     ]);
+    if let Some((dep, _)) = peer {
+        readable.push(dep.to_owned());
+    }
     if let Some(sdk) = &tools.sdk {
         readable.push(sdk.clone());
     }
@@ -253,10 +288,12 @@ pub(super) fn graph(
         );
     }
     s.profile.readable = Some(readable);
+    s.profile.writable = vec![canonical(work)?];
+    s.profile.caches.clear();
     s.profile.hidden.clear(); // All user trees already denied by the read allowlist.
     let (fitted, _) =
         sandbox::fit(&s.profile).map_err(|_| "sandbox could not enforce private trial inputs")?;
-    if fitted.unenforced.carve {
+    if fitted.unenforced.carve || fitted.unenforced.signal_scope {
         return Err("sandbox could not enforce read isolation".into());
     }
     s.profile = fitted;
@@ -307,7 +344,7 @@ pub(super) fn graph(
     if meta.exit_code != Some(0) {
         return Err("locked dependency graph could not resolve offline".into());
     }
-    validate_graph(&meta.stdout.kept, app, dep, o)?;
+    validate_graph(&meta.stdout.kept, app, path_and_target, peer)?;
     Ok((cage, env))
 }
 
@@ -353,7 +390,7 @@ pub(super) fn observe(
     classify_named(&o.selection.assertion, &o.test_path, &stdout, &argv, result)
 }
 
-fn classify_named(
+pub(super) fn classify_named(
     name: &str,
     path: &str,
     stdout: &str,

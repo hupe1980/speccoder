@@ -3208,7 +3208,7 @@ export interface HeldOutOracle {
  * state and a digest — never a path or a line of it.
  */
 export interface HeldOutSummary {
-  /** `kept`, `absent` or `off` (`[acceptance] held_out = false`). */
+  /** `pending` while the owner chooses a reading, then `kept`, `absent` or `off`. */
   state: string;
   /** Tests kept. */
   count: number;
@@ -4087,6 +4087,8 @@ export interface OracleTest {
 
 /** One requirement's oracle in the review: everything the Tests card shows. */
 export interface OracleView {
+  /** Identity of the open draft shown to the person choosing an outcome. */
+  reading_sheet?: string | null;
   /** The requirement (`US1`). */
   req: string;
   /** Its title. */
@@ -5975,6 +5977,8 @@ export type Runnable =
     scenario: string | null;
     /** The reading meant (reading). */
     reading: Reading | null;
+    /** The draft identity displayed by the interactive reviewer. */
+    seen?: string | null;
   }
   /**
    * Approve every approvable decision line, freeze the written tests and

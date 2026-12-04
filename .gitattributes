@@ -1,0 +1,3 @@
+# The generated JS embeds literal whitespace inside template strings.
+crates/speccoder-web/ui/dist/*.js linguist-generated whitespace=-blank-at-eol
+crates/speccoder-web/ui/dist/*.css linguist-generated

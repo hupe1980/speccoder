@@ -264,6 +264,49 @@ pub mod tour {
 
     use speccoder_core::{CommandData, CommandResult, CommandStatus};
 
+    /// Recorded evidence for one commit displayed in the feature's Code view.
+    #[must_use]
+    pub fn at_commit(root: &Path, feature: &str, task: &str, commit: &str) -> CommandResult {
+        let missing = || {
+            CommandResult::new(
+                "tour",
+                CommandStatus::NotFound,
+                "No matching task evidence for this commit.",
+            )
+        };
+        if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return missing();
+        }
+        let Some(branch) = crate::code::branch_of(root, Some(feature)) else {
+            return missing();
+        };
+        if branch != format!("speccoder/{feature}") {
+            return missing();
+        }
+        let git = crate::git::Git::at(root);
+        let Some((base, tip)) = crate::code::pins(&git, &branch) else {
+            return missing();
+        };
+        // Same range as Code. A task may have a newer tick on the same branch.
+        if git
+            .local_objects(&["merge-base", "--is-ancestor", commit, &tip])
+            .is_err()
+            || !git
+                .local_objects(&["rev-list", "-1", commit, "--not", &base])
+                .is_ok_and(|id| id.strip_suffix(b"\n") == Some(commit.as_bytes()))
+        {
+            return missing();
+        }
+        let result = read(root, feature, task, commit.to_owned());
+        if matches!(result.data(), Some(CommandData::EvidenceTour(t))
+            if t.commit.as_deref() == Some(commit) && t.feature == feature && t.task == task)
+        {
+            result
+        } else {
+            missing()
+        }
+    }
+
     /// The tour of `task` of `feature` (default: the selected feature) on
     /// its `speccoder/<feature>` branch, else at `HEAD`: [`crate::tour::command`] without trust, so it shows what the
     /// statements and the commit say.
@@ -297,9 +340,13 @@ pub mod tour {
         } else {
             "HEAD".to_owned()
         };
+        read(root, &feature, task, head)
+    }
+
+    fn read(root: &Path, feature: &str, task: &str, head: String) -> CommandResult {
         crate::tour::command(
             root,
-            &feature,
+            feature,
             task,
             &crate::attest::branch::Options {
                 head,
@@ -334,7 +381,11 @@ pub mod controls {
 
 /// The code view: the branch's change, its files.
 pub mod code {
-    pub use crate::code::{changes, file, tree, worktree_file, worktree_view};
+    pub use crate::behavior::{Request as BehaviorRequest, compare as compare_behavior};
+    pub use crate::code::{changes, file, review_delta, tree, worktree_file, worktree_view};
+    pub use crate::feedback::recheck_runner::native::{
+        Request as NativeRequest, compare as compare_native,
+    };
 }
 
 /// Setting up a project.

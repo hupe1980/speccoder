@@ -78,13 +78,26 @@ describe("OracleTests", () => {
     expect((o as { input: string }).input).toBe("Why is this test wrong?");
   });
 
-  it("names both readings and resolves one, and a running job disables it", () => {
+  it("shows the common input once and submits the reviewed draft identity", () => {
     const a = { scenario: "US1-2", a: { given: "\"\"", expect: "Hello!" }, b: { given: "\"\"", expect: "an error" }, resolution: null };
-    show(oracleView({ state: "ambiguous", ambiguities: [a] }));
-    expect(document.body.textContent).toContain("Two readings of US1-2.");
-    button("B Is Meant").click();
+    show(oracleView({ state: "ambiguous", reading_sheet: "sheet-one", ambiguities: [a] }));
+    expect(document.body.textContent).toContain("What should happen for US1-2?");
+    expect(document.querySelectorAll(".choice code")).toHaveLength(3);
+    button("Choose B").click();
     const [o] = host.app.perform.mock.calls[0]!;
-    expect((o as { run: unknown }).run).toMatchObject({ op: "reading", scenario: "US1-2", reading: "B" });
+    expect((o as { run: unknown }).run).toMatchObject({ op: "reading", scenario: "US1-2", reading: "B", seen: "sheet-one" });
+  });
+
+  it("preserves literal spacing and offers rewording for an untestable reading", () => {
+    // 141-outcome-choice/SR-002
+    show(oracleView({ ambiguities: [{ scenario: "US1-2", a: { given: "", expect: "untestable: lacks a bound" }, b: { given: '" X  y "', expect: "ok" }, resolution: null }] }));
+    expect(document.querySelector(".choice code")?.textContent).toBe('" X  y "');
+    expect(document.body.textContent).toContain("lacks a bound");
+    expect(document.body.textContent).not.toContain("Choose A");
+    expect(button("Choose B").disabled).toBe(true);
+    button("Reword…").click();
+    expect(host.app.doc).toBe("spec");
+    expect(host.app.perform).not.toHaveBeenCalled();
   });
 
   it("puts a test line's comment in the tray", async () => {
