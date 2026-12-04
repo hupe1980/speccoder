@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-04
+
 ### Added
 
 - Save a review checkpoint in Code and inspect the edits since that commit, including reversions.
@@ -1211,7 +1213,8 @@ cannot produce or edit.
 
 - Name reservation placeholder for `speccoder` on crates.io.
 
-[Unreleased]: https://github.com/hupe1980/speccoder/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/hupe1980/speccoder/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/hupe1980/speccoder/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/hupe1980/speccoder/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/hupe1980/speccoder/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/hupe1980/speccoder/compare/v0.18.0...v0.19.0
